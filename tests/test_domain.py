@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Kilimetarlop. All rights reserved except as licensed.
 from datetime import datetime, timedelta
 import unittest
-from reports.domain import FIELDS, POINT_MAX, SECTIONS, SHANGHAI, RuleError, as_item, effective_chars, empty_payload, first_deadline, period_dates, upgrade, validate
+from reports.domain import EDITOR_FIELDS, FIELDS, POINT_MAX, SECTIONS, SHANGHAI, RuleError, as_item, effective_chars, empty_payload, first_deadline, period_dates, report_fields, upgrade, validate
 
 POINT = '虚构要点'
 
@@ -57,6 +57,18 @@ class DomainTests(unittest.TestCase):
 
     def test_T09_all_none(self):
         self.assertEqual(sum(validate(valid_payload(), 20)[1].values()), 0)
+
+    def test_submit_requires_only_editable_fields_and_keeps_legacy_text(self):
+        payload = empty_payload()
+        for section in SECTIONS:
+            for key in EDITOR_FIELDS:
+                payload[section][key]['state'] = 'NONE'
+        payload['research']['results'] = {'state': 'ITEMS', 'items': [item('旧草稿正文', point='')]}
+        clean, counts = validate(payload, 20)
+        self.assertEqual(clean, payload)
+        self.assertEqual(counts['research_results'], 1)
+        self.assertEqual([label for label, _ in report_fields(clean['research'])], ['本周工作', '取得的结果', '下周计划'])
+        self.assertEqual([label for label, _ in report_fields(clean['project'])], ['本周工作', '下周计划'])
 
     def test_T10_blank_and_short(self):
         p = valid_payload('中' * 20)

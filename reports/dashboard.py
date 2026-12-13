@@ -8,7 +8,7 @@ from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 from . import access, gantt, planning
-from .domain import FIELDS, SECTIONS, as_item
+from .domain import SECTIONS, as_item, report_fields
 from .models import Group, GroupMembership, Obligation, Period, Report, User
 from .services import active, period_for, rows, voluntary_rows
 
@@ -110,7 +110,7 @@ def report_blocks(submission):
     """[(部分, [(小项, {'state', 'items': [{'point', 'detail'}]})])]；第 1 版旧正文的每条视为只有详细阐述。"""
     def field(item):
         return {'state': item['state'], 'items': [as_item(entry) for entry in item['items']]}
-    return [(name, [(label, field(submission.payload[key][key2])) for key2, label in FIELDS.items()]) for key, name in SECTIONS.items()]
+    return [(name, [(label, field(item)) for label, item in report_fields(submission.payload[key])]) for key, name in SECTIONS.items()]
 
 
 def person_context(viewer, person, period_id=None, group_id=None, via=None):

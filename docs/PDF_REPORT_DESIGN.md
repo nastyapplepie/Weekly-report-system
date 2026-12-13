@@ -95,8 +95,8 @@ PDF 第一阶段提供直接正式提交及历次版本，范围包括上传、�
 
 ### 5.1 上传内容与资源边界
 
-- `PDF_REPORT_MAX_BYTES` 正整数，默认 `10485760` 字节（10 MiB，界面显示 10 MB 或精确标注 10 MiB）。只接受一个非空 `.pdf` 文件，大小写不敏感。用文件实际字节数约束上限，浏览器提供的 MIME 仅用作辅助提示。校验 PDF 文件头和末尾结构后，仍需结构化解析并检查文档至少有一页。
-- 使用一个锁定版本的 PDF 解析依赖，候选为 `pypdf`。对暂存文件使用严格解析，限制解析时间、内存、交叉引用数量、对象遍历深度及总量。从文件目录和可达对象检查动作、表单、嵌入内容等策略项，保留普通静态文字、图片、字体及普通阅读链接。拒绝损坏、无法完整校验、加密、含脚本或启动动作、嵌入文件、多媒体、XFA、外部文件引用及外部表单提交的文件。验证过程使用同容器内的非特权受限子进程，给出超时和 Linux CPU、地址空间上限，限制日志输出，运行中只读暂存文件，不调用渲染器也不读取外部 URL。实施时用常用工具生成的样本验证这一策略，明确用户提示。内容检查与浏览器阅读器共同构成防线，解析通过仍不能证明任意文档无害。[pypdf 资源限制](https://pypdf.readthedocs.io/en/stable/user/security.html) · [OWASP 文件上传](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+- `PDF_REPORT_MAX_BYTES` 正整数，默认 `10485760` 字节（10 MiB）。只接受一个非空 `.pdf` 文件，大小写不敏感。用实际字节数约束上限，检查 PDF 文件头和末尾标记。这些检查用于识别明显伪装或截断的文件。
+- 上传端保存原始字节，接受文件签名正确的加密 PDF 或带表单、嵌入附件的 PDF。预览由站内 PDF.js 阅读页绘制，遇到阅读器无法打开的文件时提供原件下载。原件保存在私有卷，预览和下载分别做后端权限检查。测试样本由 `pypdf` 生成。
 - PDF 上传路由应在 CSRF 中间件触发 multipart 解析前安装专用 Django upload handler，以计数和拒绝超限文件。解析过程中检查字段名和文件数量，表单及落盘时继续检查实际大小。大文件用 Django 的磁盘暂存机制，尽早中断超限请求并确认暂存文件清理。现有 `DATA_UPLOAD_MAX_MEMORY_SIZE` 对 multipart 表单的非文件字段生效，`FILE_UPLOAD_MAX_MEMORY_SIZE` 决定在内存或磁盘暂存。文件上限由 PDF 路由独立控制，已有 XLSX 导入和其他上传保持原行为。若生产入口另有请求体限制，应核对其阈值能容纳文件上限和 multipart 开销。[Django 上传机制](https://docs.djangoproject.com/en/5.2/topics/http/file-uploads/) · [Django 上传配置](https://docs.djangoproject.com/en/5.2/ref/settings/#data-upload-max-memory-size)
 
 ### 5.2 私有存储与预览
@@ -127,7 +127,7 @@ Caddy 只挂载并直出 `/static/*`，所以 PDF 只通过 Django 打开。预�
 | 验收项 | 场景与通过条件 |
 | --- | --- |
 | 1. 正常上传 | 登录学生提交真实结构的合成 PDF，记录关联到会话本人和 URL 对应周。验证实际字节、摘要、版本、显示时间、预览及下载一致。教师自愿、最高权限不代交、停用和未来周也覆盖。 |
-| 2. 类型及内容 | 拒绝非 PDF 改后缀、伪 MIME、截断、零页、加密、脚本或嵌入内容，以及超出解析资源限制的样本。Word、LaTeX 等常见静态 PDF 示例可正常提交。 |
+| 2. 类型及内容 | 拒绝扩展名不符、伪装为 PDF 的文本及缺少文件末尾标记的截断文件。原样保存文件签名正确的加密 PDF 或含嵌入附件的 PDF。 |
 | 3. 大小限制 | 验证默认 10 MiB 边界、配置覆盖、多文件、multipart 上传临时文件清理。确认原 XLSX 导入行为仍有效。 |
 | 4. 多版本与一致性 | 相同 token 重发只产生一版；同 token 换文件冲突；新 token 创建新版本；并发首次上传只有一个主记录。模拟磁盘失败及数据库回滚，旧文件和最新版均可用。 |
 | 5. 补交与迟交 | 周五截止前、恰好 18:00、截止后及周六切换；历史第一次补交、截止后再次提交、跨年、开户恰好截止、教师自愿。核对整周状态与版本状态各自正确。 |
@@ -155,7 +155,7 @@ Caddy 只挂载并直出 `/static/*`，所以 PDF 只通过 Django 打开。预�
 
 | 阶段 | 预计文件 | 交付内容 |
 | --- | --- | --- |
-| 1. 记录、上传与个人页面 | `reports/models.py`、`reports/migrations/0011_*.py`、`reports/pdf_services.py`、`reports/pdf_storage.py`、`reports/pdf_validation.py`、`reports/pdf_forms.py`、`reports/pdf_views.py`、`reports/pdf_urls.py`、`config/urls.py`、`config/settings.py`、`reports/middleware.py`、`reports/context.py`、`templates/base.html`、`templates/pdf_reports/`、`requirements.lock`、`THIRD_PARTY_NOTICES.md` | 增量迁移、独立业务服务、资源受限校验、个人入口、历史和私有文件。若 ZIP 表随第二批开发可独立迁移。依赖及第三方声明仅在实际引入解析库时更新。 |
+| 1. 记录、上传与个人页面 | `reports/models.py`、`reports/migrations/0011_*.py`、`reports/pdf_services.py`、`reports/pdf_storage.py`、`reports/pdf_forms.py`、`reports/pdf_views.py`、`reports/pdf_urls.py`、`config/urls.py`、`config/settings.py`、`reports/middleware.py`、`reports/context.py`、`templates/base.html`、`templates/pdf_reports/`、`requirements.lock`、`THIRD_PARTY_NOTICES.md` | 增量迁移、独立业务服务、文件大小和签名检查、个人入口、历史和私有文件。 |
 | 2. 统计与 ZIP | 上述 PDF 文件、`reports/pdf_zip.py`、`reports/management/commands/worker.py`、`templates/pdf_reports/manage_week.html`、`templates/pdf_reports/zip_job.html` | 周次和小组统计、管理筛选、成员历周、冻结清单、异步打包和过期清理。 |
 | 3. 验收及交付 | `tests/test_pdf_reports.py`、`tests/test_pdf_zip.py`、`tests/test_pdf_migrations.py`、`.env.example`、`.env.production.example`、`docs/deployment.md`、PDF 模块测试报告 | 合成数据回归、容器重建和恢复验收、配置项、生产升级与回滚说明。界面优先复用现有 `site.css`，按需补充局部样式。 |
 
@@ -164,4 +164,4 @@ Caddy 只挂载并直出 `/static/*`，所以 PDF 只通过 Django 打开。预�
 1. PDF 统计共用现有全局、按组免交记录，并允许该周可填报成员补交任一已存在的历史周。历史周应交人数按现有名册与资格计算，即使该周发生在 PDF 模块上线之前。
 2. 截止后可以重复提交；整周按首次提交判定是否迟交，新版本显示自己的受理时间和逾期标记。
 3. 小组长可查看和下载权限内的单个 PDF，第一阶段 ZIP 仅开放给最高权限。ZIP 默认保留 24 小时、每份默认上限 256 MiB。
-4. 教师可以自愿上传，在线 PDF 预览在新标签页打开。内容策略拒绝加密、脚本、嵌入文件等无法作为普通静态周报处理的 PDF。
+4. 教师可以自愿上传，在线 PDF 预览在新标签页打开。上传仅检查文件大小、扩展名和基本 PDF 签名。

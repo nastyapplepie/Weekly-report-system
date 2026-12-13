@@ -18,7 +18,7 @@
 | et_xmlfile | 2.0.0 | MIT |
 | gunicorn | 23.0.0 | MIT |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
-| pypdf | 7.3.1 | BSD-3-Clause |
+| pypdf（测试样本生成） | 7.3.1 | BSD-3-Clause |
 
 psycopg 以未修改的独立软件包形式安装和调用，使用者可以自行替换为其他兼容版本。
 

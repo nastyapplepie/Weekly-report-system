@@ -13,11 +13,16 @@
       {% else %}<span class="badge pending">未提交</span>{% endif %}
     </div>
     <p class="muted">本周 {{ my_period }}{% if my_voluntary %} · 老师周报选填，没有截止时间{% else %} · 截止 {{ my_period.deadline|date:'n月j日 H:i' }}{% endif %}</p>
-    {% if r and r.latest and not r.returned and my_locked %}
-      <a class="button secondary" href="{% url 'person' user.pk %}?week={{ my_period.pk }}#report">查看已交周报</a>
-    {% else %}
-      <a class="button" href="{% url 'editor' my_period.pk %}">{% if r and r.latest %}{% if r.returned %}修改并重新提交{% else %}查看或修改{% endif %}{% else %}填写本周周报{% endif %}</a>
-    {% endif %}
+    <div class="head-actions">
+      {% if r and r.latest and not r.returned and my_locked %}
+        <a class="button secondary" href="{% url 'person' user.pk %}?week={{ my_period.pk }}#report">查看已交周报</a>
+      {% else %}
+        <a class="button" href="{% url 'editor' my_period.pk %}">{% if r and r.latest %}{% if r.returned %}修改并重新提交{% else %}查看或修改{% endif %}{% else %}填写本周周报{% endif %}</a>
+      {% endif %}
+      {% if pdf_reports_enabled %}
+        <a class="button secondary" href="{% url 'pdf_reports:my_week' my_period.pk %}#pdf-upload">pdf附件上传</a>
+      {% endif %}
+    </div>
   {% endif %}
   {% for event in open_returns %}<p class="notice" role="alert">{{ event.report.period }} 的周报被退回待修改（退回人：{{ event.operator.name }}）：{{ event.reason }} <a href="{% url 'editor' event.report.period.pk %}">去修改</a></p>{% endfor %}
 </div>

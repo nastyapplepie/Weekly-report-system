@@ -3,7 +3,6 @@
 import hashlib
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -74,18 +73,14 @@ def validated_upload(upload):
                     raise ValidationError('PDF 超过当前大小限制。')
                 digest.update(chunk)
                 temporary.write(chunk)
+            temporary.seek(0)
+            if not re.match(rb'%PDF-(?:1\.[0-7]|2\.0)[\r\n]', temporary.read(10)):
+                raise ValidationError('文件缺少有效的 PDF 文件头。请重新导出为 PDF 后上传。')
+            temporary.seek(max(0, size - 4096))
+            if not temporary.read().rstrip(b'\x00\t\n\x0c\r ').endswith(b'%%EOF'):
+                raise ValidationError('PDF 文件不完整。请重新导出后上传。')
             temporary.flush()
             os.fsync(temporary.fileno())
-        try:
-            result = subprocess.run(
-                [sys.executable, '-I', str(Path(__file__).with_name('pdf_validation.py')), str(path)],
-                cwd=staging, env={}, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6, check=False,
-            )
-        except subprocess.TimeoutExpired as error:
-            raise ValidationError('PDF 结构过于复杂，校验超时。') from error
-        if result.returncode != 0:
-            raise ValidationError('PDF 内容无法通过校验。请上传可正常打开、未加密且无活动内容的 PDF。')
         yield path, size, digest.hexdigest()
     finally:
         path.unlink(missing_ok=True)

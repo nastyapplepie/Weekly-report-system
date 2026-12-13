@@ -18,7 +18,7 @@
   </form>
   {% if allowed %}
     <h2>{% if latest %}提交新版本{% else %}上传周报{% endif %}</h2>
-    <form method="post" enctype="multipart/form-data" action="{% url 'pdf_reports:submit' period.pk %}">
+    <form id="pdf-upload" method="post" enctype="multipart/form-data" action="{% url 'pdf_reports:submit' period.pk %}">
       {% csrf_token %}
       {{ form.upload_token }}{{ form.upload_token.errors }}{{ form.non_field_errors }}
       <p>{{ form.file.label_tag }} {{ form.file }} {{ form.file.errors }}</p>

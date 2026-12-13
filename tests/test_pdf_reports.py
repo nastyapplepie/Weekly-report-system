@@ -96,13 +96,18 @@ class PdfReportTests(PdfFixture):
         self.client.force_login(self.student)
         samples = [
             ('report.txt', self.data), ('report.pdf', b'not pdf'), ('report.pdf', self.data[:-15]),
-            ('report.pdf', sample_pdf(encrypted=True)), ('report.pdf', sample_pdf(embedded=True)),
         ]
         for name, data in samples:
             with self.subTest(name=name, size=len(data)):
                 self.assertEqual(self.upload(data=data, name=name).status_code, 400)
         self.assertFalse(PdfReport.objects.exists())
         self.assertEqual(list(Path(self.directory).rglob('*.upload')), [])
+        for data in (sample_pdf(encrypted=True), sample_pdf(embedded=True)):
+            response = self.upload(data=data)
+            self.assertEqual(response.status_code, 302)
+            latest = PdfSubmission.objects.order_by('-version').first()
+            self.assertEqual(Path(self.directory, latest.storage_key).read_bytes(), data)
+        self.assertEqual(PdfSubmission.objects.count(), 2)
 
     def test_upload_limit_multiple_files_and_csrf(self):
         self.client.force_login(self.student)

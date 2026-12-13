@@ -22,7 +22,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST, require_http_methods
 from . import access, accounts, dashboard, gantt, grouping, manuals, planning
-from .domain import Conflict, FIELDS, GUIDES, POINT_MAX, RuleError, SECTIONS, empty_payload, first_deadline, upgrade
+from .domain import Conflict, EDITOR_FIELDS, FIELDS, GUIDES, POINT_MAX, RuleError, SECTIONS, empty_payload, first_deadline, upgrade
 from .models import Draft, ExportJob, Group, GroupMembership, Instruction, Mail, Period, Report, ReturnEvent, Submission, Task, User
 from .forms import ChangeOwnPasswordForm
 from .services import active, audit, backfill, can_write, create_export, eligible, email_enabled, is_voluntary, obliged_from, period_for, queue_reminders, recent_reminders, reminder_candidates, render_mail, return_report, rows, set_exemption, site, staff, voluntary_rows, write
@@ -365,7 +365,7 @@ def editor(request, period_id):
     report = Report.objects.filter(user=request.user, period=period).select_related('latest').first()
     draft = Draft.objects.filter(report=report).first() if report else None
     # [(部分键, 部分名, [(小项键, 小项名, (说明, 要点示例, 详细阐述示例)), ...]), ...]
-    layout = [(section, name, [(key, label, GUIDES[(section, key)]) for key, label in FIELDS.items()]) for section, name in SECTIONS.items()]
+    layout = [(section, name, [(key, label, GUIDES[(section, key)]) for key, label in EDITOR_FIELDS.items()]) for section, name in SECTIONS.items()]
     return render(request, 'editor.html', {'period': period, 'report': report, 'payload': upgrade(draft.payload) if draft else empty_payload(), 'point_max': POINT_MAX, 'revision': draft.revision if draft else 0, 'threshold': site().min_chars, 'layout': layout, 'voluntary': is_voluntary(request.user, period), 'returns': report.returnevent_set.all() if report else []})
 
 

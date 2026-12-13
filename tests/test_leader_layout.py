@@ -4,9 +4,10 @@
 from datetime import date
 from io import BytesIO
 from django.test import TransactionTestCase, override_settings
+from django.urls import reverse
 from docx import Document
 from reports import planning
-from reports.domain import FIELDS, GUIDES, SECTIONS
+from reports.domain import EDITOR_FIELDS, GUIDES, SECTIONS
 from reports.models import Group, GroupMembership as M, Instruction, User
 from reports.services import period_for
 from .test_domain import instant
@@ -68,12 +69,25 @@ class LeaderLayoutTests(TransactionTestCase):
     def test_editor_shows_guides_for_every_item(self):
         page = self.get(self.a, f'/my/weeks/{period_for().pk}/')
         for section in SECTIONS:
-            for key in FIELDS:
+            for key in EDITOR_FIELDS:
                 hint, point, detail = GUIDES[(section, key)]
                 self.assertContains(page, f'<p class="field-guide">{hint}</p>', html=False)
                 self.assertContains(page, f'data-point-placeholder="{point}"', html=False)
                 self.assertContains(page, f'data-detail-placeholder="{detail}"', html=False)
+        self.assertContains(page, '<fieldset ', count=4)
+        self.assertNotContains(page, '<legend>取得的结果</legend>')
+        self.assertNotContains(page, '<legend>存在的问题</legend>')
         self.assertContains(page, '点“提交周报”才算正式提交')
+
+    def test_member_home_links_to_this_weeks_pdf_upload(self):
+        with override_settings(PDF_REPORTS_ENABLED=False):
+            self.assertNotContains(self.get(self.a, '/'), 'pdf附件上传')
+        with override_settings(PDF_REPORTS_ENABLED=True):
+            page = self.get(self.a, '/')
+            period = page.context['my_period']
+            path = reverse('pdf_reports:my_week', args=[period.pk])
+            self.assertContains(page, f'href="{path}#pdf-upload">pdf附件上传</a>')
+            self.assertContains(self.client.get(path), '<form id="pdf-upload"')
 
     def test_manuals_by_role(self):
         page = self.get(self.a, '/help/')

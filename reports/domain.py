@@ -13,30 +13,19 @@ from zoneinfo import ZoneInfo
 SHANGHAI = ZoneInfo('Asia/Shanghai')
 SECTIONS = {'research': '科研进展', 'project': '项目推进'}
 FIELDS = {'work': '本周工作', 'results': '取得的结果', 'issues': '存在的问题', 'plan': '下周计划'}
+EDITOR_FIELDS = {key: FIELDS[key] for key in ('work', 'plan')}
 # 填写引导（2026-11-17）：每一项下面一行说明“写什么”，输入框里是灰色示例（开始输入就消失）。
 # (部分, 小项) → (说明, 要点示例, 详细阐述示例)
 GUIDES = {
     ('research', 'work'): ('本周实际做了哪些科研工作：实验、算法与代码、文献调研、论文写作等。一条写一件事。',
                            '例：复现图像分类基线方法',
                            '例：用什么数据和方法、做到了哪一步、花了多少时间，遇到的情况……'),
-    ('research', 'results'): ('这周拿得出来的结果：指标、结论、图表、投稿或录用等。只是“做了”还没有结果的，写在本周工作里。',
-                              '例：图像分类准确率提升到 92.3%',
-                              '例：与上周相比提升多少、主要因为哪项改动、结果表或图放在哪里……'),
-    ('research', 'issues'): ('卡住的地方、风险、需要老师或同学帮忙的事。写清楚已经试过什么。',
-                             '例：新数据集上模型不收敛',
-                             '例：现象是什么，已经尝试过哪些办法，怀疑的原因，希望谁帮什么忙……'),
     ('research', 'plan'): ('下周打算做什么，尽量具体到下周五能检查的结果。',
                            '例：完成三组消融实验并整理结果表',
                            '例：做哪几项、各自的目标，什么时候给出结果……'),
     ('project', 'work'): ('参与的项目（纵向/横向课题、平台搭建、设备调试、报告材料等）本周做了什么。没有项目任务就勾“本周无”。',
                           '例：完成项目中期报告第 3 章',
                           '例：哪个项目、负责的哪一部分、完成到什么程度……'),
-    ('project', 'results'): ('项目上的交付物或进展：完成的模块、测试通过、提交的材料等。',
-                             '例：数据采集平台联调通过',
-                             '例：交付了什么、验收或测试情况、交给了谁……'),
-    ('project', 'issues'): ('项目上的阻碍：需要协调的资源、设备、时间冲突等。',
-                            '例：测试设备到货推迟一周',
-                            '例：影响到哪项进度，需要谁来协调，打算怎么应对……'),
     ('project', 'plan'): ('项目下周要推进的事项和时间节点。',
                           '例：完成接口文档并提交甲方审阅',
                           '例：具体要做的事、截止时间、需要配合的人……'),
@@ -71,6 +60,14 @@ def effective_chars(text):
 
 def empty_payload():
     return {'schema_version': SCHEMA_VERSION, **{section: {key: {'state': 'UNSET', 'items': []} for key in FIELDS} for section in SECTIONS}}
+
+
+def report_fields(section):
+    """展示当前小项及有历史填写状态的小项。"""
+    for key, label in FIELDS.items():
+        item = section[key]
+        if key in EDITOR_FIELDS or item['state'] != 'UNSET':
+            yield label, item
 
 
 def as_item(value):
@@ -110,7 +107,7 @@ def validate(payload, threshold=None):
     counts = {}
     for section, section_name in SECTIONS.items():
         if not isinstance(result[section], dict) or set(result[section]) != set(FIELDS):
-            raise RuleError(f'{section_name}：固定四小项不可缺失或增加')
+            raise RuleError(f'{section_name}：正文结构错误，请刷新页面后重试')
         for key, label in FIELDS.items():
             item = result[section][key]
             where = f'{section_name} → {label}'
@@ -132,7 +129,7 @@ def validate(payload, threshold=None):
                     clean.append({'point': point, 'detail': detail})
             if item['state'] == 'NONE' and clean:
                 raise RuleError(f'{where}：暂无状态不得携带正文，请确认清除')
-            if threshold is not None:
+            if threshold is not None and key in EDITOR_FIELDS:
                 if item['state'] == 'UNSET' or item['state'] == 'ITEMS' and not clean:
                     raise RuleError(f'{where}：请填写要点或明确勾选暂无')
                 for index, entry in enumerate(clean, 1):

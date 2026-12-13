@@ -88,7 +88,8 @@
   });
 
   function body() {
-    const result = { schema_version: 2, research: {}, project: {} };
+    // 更新页面上的小项，保留旧草稿中已经填写的历史小项。
+    const result = { ...payload, research: { ...payload.research }, project: { ...payload.project } };
     fields.forEach((field) => {
       const none = field.querySelector('.none').checked;
       const items = [...field.querySelectorAll('.point')].map((box) => ({ point: box.querySelector('.point-input').value, detail: box.querySelector('textarea').value }));

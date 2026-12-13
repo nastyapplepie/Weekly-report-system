@@ -12,7 +12,7 @@ from docx import Document
 from docx.shared import Mm, Pt, RGBColor
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from .domain import FIELDS, SECTIONS, SHANGHAI, as_item
+from .domain import SECTIONS, SHANGHAI, as_item, report_fields
 
 
 def build_docx(manifest, path):
@@ -65,9 +65,8 @@ def build_docx(manifest, path):
             document.add_paragraph('待修改，使用本周期上一正式版本')
         for section_key, section_label in SECTIONS.items():
             document.add_paragraph(section_label, 'Heading 2')
-            for key, label in FIELDS.items():
+            for label, item in report_fields(member['payload'][section_key]):
                 document.add_paragraph(label, 'Heading 3')
-                item = member['payload'][section_key][key]
                 if item['state'] == 'NONE':
                     document.add_paragraph('本周无／暂无')
                 for number, raw in enumerate(item['items'], 1):
