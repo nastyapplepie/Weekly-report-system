@@ -47,6 +47,14 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'weekly@example.invali
 PUBLIC_BASE_URL = os.environ.get('PUBLIC_BASE_URL', 'http://localhost:8000').rstrip('/')
 PASSWORD_RESET_TIMEOUT = 3600
 DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
+PDF_REPORTS_ENABLED = os.environ.get('PDF_REPORTS_ENABLED', 'false').lower() == 'true'
+PDF_REPORT_ROOT = BASE_DIR / 'private' / 'pdf-reports'
+PDF_REPORT_MAX_BYTES = int(os.environ.get('PDF_REPORT_MAX_BYTES', '10485760'))
+PDF_ZIP_MAX_BYTES = int(os.environ.get('PDF_ZIP_MAX_BYTES', '268435456'))
+PDF_ZIP_TTL_HOURS = int(os.environ.get('PDF_ZIP_TTL_HOURS', '24'))
+if min(PDF_REPORT_MAX_BYTES, PDF_ZIP_MAX_BYTES, PDF_ZIP_TTL_HOURS) <= 0:
+    raise RuntimeError('PDF 周报的文件大小和保留时间配置必须为正整数')
+MIDDLEWARE.insert(MIDDLEWARE.index('django.middleware.csrf.CsrfViewMiddleware'), 'reports.middleware.PdfUploadMiddleware')
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG

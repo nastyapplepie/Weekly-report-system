@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block page_title %}PDF 周报历史 · {{ site_title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% if not personal %}{{ member.name }} · {% endif %}PDF 周报历史</h1>
+  {% if personal %}<a class="button secondary" href="{% url 'pdf_reports:my_home' %}">返回当前周</a>
+  {% else %}<a class="button secondary" href="{% url 'pdf_reports:manage_home' %}">返回 PDF 周报管理</a>{% endif %}
+</div>
+{% for report in reports %}
+  <section class="card">
+    <h2>{% if personal %}<a href="{% url 'pdf_reports:my_week' report.period_id %}">{{ report.period }}</a>{% else %}{{ report.period }}{% endif %}</h2>
+    {% include 'pdf_reports/_version_list.html' with versions=report.versions.all %}
+  </section>
+{% empty %}
+  <p class="muted">暂无可查看的 PDF 周报。</p>
+{% endfor %}
+{% endblock %}

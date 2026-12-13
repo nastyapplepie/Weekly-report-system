@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% load static %}
+{% block page_title %}{{ version.original_name }} · PDF 周报{% endblock %}
+{% block extra_head %}<script type="module" src="{% static 'pdf_reader.mjs' %}?v={{ v }}"></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ version.original_name }}</h1>
+    <p>{{ version.report.user.name }} · {{ version.report.period }} · 第 {{ version.version }} 版</p>
+  </div>
+  <a class="button secondary" href="{% url 'pdf_reports:download' version.pk %}">下载原文件</a>
+</div>
+<section class="card" id="pdf-reader" data-pdf-url="{% url 'pdf_reports:preview' version.pk %}" data-pdfjs-root="{% static 'pdfjs/' %}">
+  <div class="scope-bar">
+    <button type="button" class="secondary" id="pdf-previous" disabled>上一页</button>
+    <button type="button" class="secondary" id="pdf-next" disabled>下一页</button>
+    <span id="pdf-status" role="status">正在加载 PDF…</span>
+  </div>
+  <canvas id="pdf-page" class="pdf-page" aria-label="周报预览页面" hidden></canvas>
+  <noscript><p>开启 JavaScript 后可以在线预览，也可以下载原文件。</p></noscript>
+</section>
+{% endblock %}

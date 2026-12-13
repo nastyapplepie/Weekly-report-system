@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: PolyForm-Strict-1.0.0
 # Copyright (c) 2026 Kilimetarlop. All rights reserved except as licensed.
-from django.urls import path
+from django.urls import include, path
 from django.contrib.auth import views as auth
 from reports import views
 from reports.forms import AccountLoginForm
 
 urlpatterns = [
+    path('', include('reports.pdf_urls')),
     path('', views.home, name='home'),
     path('mode/', views.set_mode, name='set_mode'),
     path('my/', views.my_home, name='my_home'),

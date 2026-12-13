@@ -12,7 +12,7 @@ def asset_version():
         from django.conf import settings
         digest = hashlib.sha256()
         for folder in settings.STATICFILES_DIRS:
-            for path in sorted(p for p in folder.rglob('*') if p.is_file() and p.suffix in ('.css', '.js')):
+            for path in sorted(p for p in folder.rglob('*') if p.is_file() and p.suffix in ('.css', '.js', '.mjs')):
                 digest.update(path.name.encode() + path.read_bytes())
         _ASSET_VERSION = digest.hexdigest()[:10]
     return _ASSET_VERSION
@@ -23,7 +23,9 @@ def site_settings(request):
     from . import access
     from .models import Group, InstructionReceipt
     from .services import email_enabled, site
-    data = {'site_title': site().title, 'email_enabled': email_enabled(), 'v': asset_version()}
+    from django.conf import settings
+    data = {'site_title': site().title, 'email_enabled': email_enabled(), 'v': asset_version(),
+            'pdf_reports_enabled': settings.PDF_REPORTS_ENABLED}
     user = getattr(request, 'user', None)
     if user is not None and user.is_authenticated:
         data['is_super'] = access.is_super(user)

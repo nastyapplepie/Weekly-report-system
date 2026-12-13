@@ -424,3 +424,6 @@ code.password { font-family: ui-monospace, Consolas, monospace; background: #f2f
   .person-nav { align-items: flex-start; }
   button, .button { padding: 8px 12px; }
 }
+
+.pdf-page { display: block; max-width: 100%; height: auto; margin: 12px auto 0; background: white; border: 1px solid #d7e0e8; }
+.pdf-page[hidden] { display: none; }

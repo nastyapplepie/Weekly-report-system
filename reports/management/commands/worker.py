@@ -12,7 +12,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 from reports import access
 from reports.documents import generate
-from reports.models import ExportJob, Mail
+from reports.models import ExportJob, Mail, PdfZipJob
+from reports.pdf_zip import expire_jobs, process_one_job
 from reports.services import active, email_enabled, reminder_candidates
 
 
@@ -32,10 +33,18 @@ class Command(BaseCommand):
             # 单实例已死后的任务恢复；不冒充上次 SMTP 发送失败。
             Mail.objects.filter(state='sending').update(state='uncertain', error='worker 中断；需人工核查')
             ExportJob.objects.filter(state='running').update(state='queued')
+            if settings.PDF_REPORTS_ENABLED:
+                PdfZipJob.objects.filter(state='running').update(state='queued')
+            next_zip_cleanup = 0
             while True:
                 # 邮件总开关关闭时不发送任何邮件；关闭前已排队的邮件保持 queued，不会被补发出去。
                 did_work = self.mail_once() if email_enabled() else False
                 did_work = self.export_once() or did_work
+                if settings.PDF_REPORTS_ENABLED:
+                    did_work = process_one_job() or did_work
+                    if time.monotonic() >= next_zip_cleanup:
+                        expire_jobs()
+                        next_zip_cleanup = time.monotonic() + 60
                 if options['once']:
                     break
                 if not did_work:

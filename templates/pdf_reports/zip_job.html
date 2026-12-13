@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block page_title %}PDF 周报打包 · {{ site_title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>PDF 周报打包</h1><p>{{ job.period }}</p></div>
+  <a class="button secondary" href="{% url 'pdf_reports:manage_week' job.period_id %}?scope={{ job.scope_key|urlencode }}">返回 PDF 周报管理</a>
+</div>
+<section class="card">
+  {% if expired %}<p>ZIP 已过期，可以返回重新生成。</p>
+  {% elif job.state == 'done' %}
+    <p>可以下载 {{ job.manifest|length }} 份 PDF。链接有效至 {{ job.expires_at|date:'Y-m-d H:i' }}。</p>
+    <a class="button" href="{% url 'pdf_reports:zip_download' job.pk %}">下载 ZIP</a>
+  {% elif job.state == 'failed' %}<p>打包失败。请返回管理页重新生成，或联系管理员核对文件与权限。</p>
+  {% else %}
+    <p>{% if job.state == 'running' %}正在打包{% else %}等待后台打包{% endif %}。</p>
+    <a class="button secondary" href="{% url 'pdf_reports:zip_job' job.pk %}">刷新状态</a>
+  {% endif %}
+</section>
+{% endblock %}

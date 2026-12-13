@@ -122,6 +122,55 @@ class Draft(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class PdfReport(models.Model):
+    user = models.ForeignKey(User, on_delete=models.PROTECT)
+    period = models.ForeignKey(Period, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'period'], name='one_pdf_report')]
+
+
+class PdfSubmission(models.Model):
+    report = models.ForeignKey(PdfReport, on_delete=models.PROTECT, related_name='versions')
+    version = models.PositiveIntegerField()
+    submitted_at = models.DateTimeField(default=timezone.now)
+    upload_token = models.UUIDField()
+    storage_key = models.CharField(max_length=200, unique=True)
+    original_name = models.CharField(max_length=150)
+    size_bytes = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['report', 'version'], name='one_pdf_version'),
+            models.UniqueConstraint(fields=['report', 'upload_token'], name='one_pdf_upload_token'),
+            models.CheckConstraint(condition=models.Q(version__gt=0, size_bytes__gt=0), name='pdf_version_positive'),
+        ]
+
+    @property
+    def late(self):
+        return self.submitted_at >= self.report.period.deadline
+
+
+class PdfZipJob(models.Model):
+    period = models.ForeignKey(Period, on_delete=models.PROTECT)
+    creator = models.ForeignKey(User, on_delete=models.PROTECT)
+    scope_key = models.CharField(max_length=40)
+    manifest = models.JSONField()
+    state = models.CharField(max_length=20, default='queued')
+    error_code = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    expires_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['state', 'id'], name='pdf_zip_state_id')]
+        constraints = [models.UniqueConstraint(
+            fields=['creator'], condition=models.Q(state__in=['queued', 'running']),
+            name='one_active_pdf_zip_per_user',
+        )]
+
+
 class Submission(models.Model):
     report = models.ForeignKey(Report, on_delete=models.PROTECT, related_name='submissions')
     version = models.PositiveIntegerField()

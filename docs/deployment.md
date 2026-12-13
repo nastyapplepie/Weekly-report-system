@@ -243,6 +243,8 @@ docker compose up -d --build
 
 ### 升级
 
+包含 PDF 周报模块的升级还需配对备份 PostgreSQL 和 `private_data`，并核验迁移、私有卷和功能开关。见 [PDF 周报生产升级与恢复](PDF_REPORT_DEPLOYMENT.md)。
+
 ```sh
 cd /opt/weekly-report
 # 先按上面的方法备份

@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 private/
 staticfiles/
+static/pdfjs/
 backups/
 .venv/
 *.log

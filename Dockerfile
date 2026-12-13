@@ -19,6 +19,9 @@ COPY requirements.lock .
 
 RUN pip install --no-cache-dir -r requirements.lock
 
+COPY scripts/install_pdfjs.py ./scripts/install_pdfjs.py
+RUN python scripts/install_pdfjs.py
+
 RUN useradd --create-home --uid 10001 weekly
 
 COPY --chown=weekly:weekly . .

@@ -1,5 +1,7 @@
 .packages
 .runtime
+.venv
+static/pdfjs
 postgres-binaries.zip
 .env
 .git

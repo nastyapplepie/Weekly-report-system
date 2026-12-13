@@ -1,0 +1,5 @@
+{% if request.resolver_match.namespace == 'pdf_reports' %}
+  <a href="{% url 'pdf_reports:manage_home' %}" class="{% if name == 'manage_week' or name == 'member_history' or name == 'zip_job' %}active{% endif %}">PDF 周报管理</a>
+{% else %}
+  <a href="{% url 'pdf_reports:manage_home' %}">PDF 周报管理</a>
+{% endif %}

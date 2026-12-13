@@ -42,7 +42,7 @@ class LeaderLayoutTests(TransactionTestCase):
         self.assertLess(html.index('href="/my/"'), group)  # 我的周报在“我的”下
         self.assertLess(group, html.index(f'href="/groups/{self.A.pk}/"'))  # 所带小组在“小组管理”下
         self.assertNotIn(f'href="/groups/{self.B.pk}/" class="nav-group', html)  # 只是组员的小组不放在小组管理里
-        self.assertContains(home, '<h1>小组概览</h1>', html=False)
+        self.assertRegex(home.content.decode(), r'<h1\b[^>]*>小组概览</h1>')
         self.assertContains(home, 'class="personal-bar"')
         self.assertContains(home, '去填写')
         self.assertNotContains(home, '<h2>我的本周周报</h2>', html=False)

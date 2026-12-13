@@ -1,0 +1,17 @@
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>版本</th><th>文件</th><th>提交时间</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for version in versions %}
+      <tr>
+        <td>第 {{ version.version }} 版{% if forloop.first %}（最新）{% endif %}</td>
+        <td>{{ version.original_name }} <small>{{ version.size_bytes|filesizeformat }}</small></td>
+        <td>{{ version.submitted_at|date:'Y-m-d H:i:s' }}{% if version.late %} <small>截止后上传</small>{% endif %}</td>
+        <td>{% include 'pdf_reports/_file_actions.html' %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="muted">暂无提交记录。</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

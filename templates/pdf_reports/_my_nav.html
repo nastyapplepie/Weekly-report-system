@@ -1,0 +1,3 @@
+{% with namespace=request.resolver_match.namespace %}
+  <a href="{% url 'pdf_reports:my_home' %}" class="{% if namespace == 'pdf_reports' %}{% if name == 'my_week' or name == 'my_history' or name == 'submit' %}active{% endif %}{% endif %}">PDF 周报</a>
+{% endwith %}

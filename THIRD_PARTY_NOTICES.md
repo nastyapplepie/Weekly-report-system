@@ -18,8 +18,13 @@
 | et_xmlfile | 2.0.0 | MIT |
 | gunicorn | 23.0.0 | MIT |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| pypdf | 7.3.1 | BSD-3-Clause |
 
 psycopg 以未修改的独立软件包形式安装和调用，使用者可以自行替换为其他兼容版本。
+
+## 浏览器依赖
+
+PDF 预览使用 Mozilla PDF.js `6.5.438`（Apache-2.0）。镜像构建从 npm 官方包获取并校验哈希。许可证及所用资源的许可文件随静态文件部署。见 [PDF.js](https://github.com/mozilla/pdf.js/tree/v6.5.438)。
 
 ## 运行环境（Docker 镜像）
 
