@@ -119,7 +119,7 @@ def person_context(viewer, person, period_id=None, group_id=None, via=None):
     today = timezone.localdate()
     this_week = period_for()
     # 可查看的周（组长只看成员在本组期间的周），新的在前。只有草稿、没有应交记录的周（如改为老师后）不列出。
-    periods = Period.objects.filter(Q(obligation__user=person) | Q(report__user=person, report__latest__isnull=False)).distinct().order_by('-start')
+    periods = Period.calendar_weeks().filter(Q(obligation__user=person) | Q(report__user=person, report__latest__isnull=False)).distinct().order_by('-start')
     weeks = access.viewable_periods(viewer, person, periods)
     reports = {r.period_id: r for r in Report.objects.filter(user=person, period__in=weeks).select_related('latest')}
     exempt = set(Obligation.objects.filter(user=person, period__in=weeks, exempt=True).values_list('period_id', flat=True))

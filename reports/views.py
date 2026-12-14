@@ -469,7 +469,7 @@ def portal(request, period_id):
     jobs = [job for job in ExportJob.objects.filter(period=period).select_related('creator').order_by('-pk')[:100] if access.can_access_job(request.user, job)][:20]
     mails = Mail.objects.filter(period=period, user_id__in=visible_ids).select_related('user', 'operator').order_by('-pk')[:30]
     return render(request, 'portal.html', {
-        'period': period, 'periods': Period.objects.all(), 'scope': scope, 'scopes': access.scopes_for(request.user),
+        'period': period, 'periods': Period.calendar_weeks(), 'scope': scope, 'scopes': access.scopes_for(request.user),
         'rows': data, 'teacher_rows': teacher_rows, 'state_filter': state_filter,
         'state_options': ['未交', '已提交', '逾期', '免交', '待修改'],
         'required': len(required), 'submitted': submitted, 'missing': len(required) - submitted,
@@ -596,7 +596,7 @@ def members(request):
     users = list(User.objects.all())
     for user in users:
         user.current_groups = groups.get(user.pk, [])
-    return render(request, 'members.html', {'users': users, 'future_periods': Period.objects.filter(start__gte=next_period.start), 'identities': User.IDENTITIES})
+    return render(request, 'members.html', {'users': users, 'future_periods': Period.calendar_weeks().filter(start__gte=next_period.start), 'identities': User.IDENTITIES})
 
 
 @login_required

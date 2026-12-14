@@ -198,9 +198,9 @@ class BusinessTests(TransactionTestCase):
         User.objects.filter(pk=self.user.pk).update(created_at=instant(7))
         with patch('reports.services.timezone.now', return_value=instant(19)):
             backfill()
-            self.assertEqual(period_for(instant(7)), legacy)
             self.assertEqual(period_for(instant(19)).start, instant(19).date())
         self.assertFalse(Period.objects.filter(start=instant(5).date()).exists())
+        self.assertFalse(Period.calendar_weeks().filter(pk=legacy.pk).exists())
         legacy.refresh_from_db()
         self.assertEqual(legacy.deadline, instant(9, 18))
 

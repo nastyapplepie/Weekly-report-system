@@ -28,7 +28,7 @@ def existing_week(period_id):
 
 
 def weeks():
-    return Period.objects.filter(start__lte=timezone.localdate())
+    return Period.calendar_weeks().filter(start__lte=timezone.localdate())
 
 
 def requested_week(request):

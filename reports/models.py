@@ -90,9 +90,9 @@ class Period(models.Model):
     class Meta:
         ordering = ['-start']
 
-    @property
-    def is_legacy(self):
-        return self.start.weekday() == 5
+    @classmethod
+    def calendar_weeks(cls):
+        return cls.objects.filter(start__week_day=2)
 
     def __str__(self):
         return f'{self.start} 至 {self.end}'

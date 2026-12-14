@@ -20,13 +20,6 @@ def site():
 
 def period_for(now=None):
     start, end, deadline = period_dates(now or timezone.now())
-    existing = Period.objects.filter(start=start).first()
-    if existing:
-        return existing
-    if start < period_dates(timezone.now())[0]:
-        legacy = Period.objects.filter(start=start - timedelta(days=2)).first()
-        if legacy:
-            return legacy
     return Period.objects.get_or_create(start=start, defaults={'end': end, 'deadline': deadline})[0]
 
 
@@ -43,7 +36,7 @@ def eligible(user, period):
     # 最高权限账号只做管理、不交周报；老师周报选填。二者都不进入任何周期的应交名单。
     if user.is_staff or user.is_teacher:
         return False
-    return first_deadline(obliged_from(user), legacy=period.is_legacy) <= period.deadline and (not user.stop_period_id or period.start < user.stop_period.start)
+    return first_deadline(obliged_from(user)) <= period.deadline and (not user.stop_period_id or period.start < user.stop_period.start)
 
 
 def can_write(user, period):
@@ -77,14 +70,11 @@ def backfill():
         return
     cursor = earliest.created_at
     now = timezone.now()
-    # Existing Saturday periods keep their IDs, dates and deadlines. Avoid
-    # manufacturing a parallel set of Monday periods for historical weeks.
-    legacy = Period.objects.filter(start__week_day=7, start__lte=timezone.localdate(now))
-    last_legacy = legacy.order_by('-start').values_list('start', flat=True).first()
-    for period in legacy:
-        ensure_obligations(period)
+    # Avoid creating empty Monday records alongside archived Saturday weeks.
+    last_archived = (Period.objects.filter(start__week_day=7, start__lte=timezone.localdate(now))
+                     .order_by('-start').values_list('end', flat=True).first())
     while period_dates(cursor)[0] <= period_dates(now)[0]:
-        if last_legacy is None or period_dates(cursor)[0] > last_legacy:
+        if last_archived is None or period_dates(cursor)[0] > last_archived:
             ensure_obligations(period_for(cursor))
         cursor += timedelta(days=7)
 

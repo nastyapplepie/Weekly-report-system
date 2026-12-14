@@ -15,7 +15,7 @@
       <select name="scope" onchange="this.form.submit()">{% for s in scopes %}<option value="{{ s.key }}" {% if s.key == scope.key %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
     </label>
     <label>切换周期
-      <select onchange="location.href='/manage/weeks/'+this.value+'/?scope='+encodeURIComponent('{{ scope.key|escapejs }}')">{% for p in periods %}<option value="{{ p.pk }}" {% if p.pk == period.pk %}selected{% endif %}>{{ p }}{% if p.is_legacy %}（旧周期）{% endif %}</option>{% endfor %}</select>
+      <select onchange="location.href='/manage/weeks/'+this.value+'/?scope='+encodeURIComponent('{{ scope.key|escapejs }}')">{% for p in periods %}<option value="{{ p.pk }}" {% if p.pk == period.pk %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
     </label>
     <label>成员姓名 <input type="search" name="q" value="{{ name_filter }}" maxlength="150"></label>
     <label>摘要状态
