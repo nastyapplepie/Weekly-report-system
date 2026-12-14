@@ -107,7 +107,7 @@ class PdfReportTests(PdfFixture):
             self.assertEqual(response.status_code, 302)
             latest = PdfSubmission.objects.order_by('-version').first()
             self.assertEqual(Path(self.directory, latest.storage_key).read_bytes(), data)
-        self.assertEqual(PdfSubmission.objects.count(), 2)
+        self.assertEqual(PdfSubmission.objects.count(), 1)
 
     def test_upload_limit_multiple_files_and_csrf(self):
         self.client.force_login(self.student)
@@ -129,19 +129,22 @@ class PdfReportTests(PdfFixture):
         with override_settings(PDF_REPORT_MAX_BYTES=len(self.data)):
             self.assertEqual(guarded.post(upload_url, payload).status_code, 302)
 
-    def test_idempotency_and_append_only(self):
+    def test_idempotency_and_replacement(self):
         token = uuid4()
         self.assertEqual(self.upload(self.student, token=token).status_code, 302)
+        original = PdfSubmission.objects.get()
         self.assertEqual(self.upload(token=token).status_code, 302)
         self.assertEqual(self.upload(token=token, data=sample_pdf(640)).status_code, 409)
-        self.assertEqual(self.upload().status_code, 302)
+        replacement = sample_pdf(640)
+        self.assertEqual(self.upload(data=replacement).status_code, 302)
         self.assertEqual(PdfReport.objects.count(), 1)
-        versions = list(PdfSubmission.objects.order_by('version'))
-        self.assertEqual([v.version for v in versions], [1, 2])
-        self.assertEqual(len({v.storage_key for v in versions}), 2)
-        self.assertEqual([Path(self.directory, v.storage_key).read_bytes() for v in versions], [self.data, self.data])
+        latest = PdfSubmission.objects.get()
+        self.assertEqual(latest.version, 2)
+        self.assertEqual(Path(self.directory, latest.storage_key).read_bytes(), replacement)
+        self.assertFalse(Path(self.directory, original.storage_key).exists())
+        self.assertEqual(self.client.get(self.url('preview', original.pk)).status_code, 404)
         with self.assertRaises(DatabaseError), transaction.atomic():
-            PdfSubmission.objects.filter(pk=versions[0].pk).update(original_name='change.pdf')
+            PdfSubmission.objects.filter(pk=latest.pk).update(original_name='change.pdf')
 
     def test_concurrent_first_submissions(self):
         def submit_once(name):
@@ -155,6 +158,8 @@ class PdfReportTests(PdfFixture):
             versions = list(pool.map(submit_once, ('first.pdf', 'second.pdf')))
         self.assertEqual(sorted(versions), [1, 2])
         self.assertEqual(PdfReport.objects.count(), 1)
+        self.assertEqual(PdfSubmission.objects.count(), 1)
+        self.assertEqual(len(list(Path(self.directory).rglob('*.pdf'))), 1)
 
     def test_write_failure_keeps_old_version(self):
         self.upload(self.student)
@@ -174,8 +179,8 @@ class PdfReportTests(PdfFixture):
         self.assertEqual(newest.submitted_at, self.old.deadline)
         self.assertTrue(newest.late)
         self.client.force_login(self.admin)
-        rows = self.client.get(self.url('manage_week', self.old.pk)).context['rows']
-        self.assertEqual({row['user'].pk: row['state'] for row in rows if row['required']}, {
+        rows = self.client.get(self.url('manage_week', self.old.pk), follow=True).context['rows']
+        self.assertEqual({row['user'].pk: row['pdf']['state'] for row in rows if row['pdf']['required']}, {
             self.student.pk: '已交', self.other.pk: '逾期已交',
         })
         future = services.period_for(self.current.deadline + timedelta(days=7))
@@ -217,16 +222,35 @@ class PdfReportTests(PdfFixture):
         GroupMembership.objects.create(user=self.student, group=self.outside, start=self.old.start)
         GroupExemption.objects.create(user=self.student, period=self.old, group=self.group, operator=self.admin)
         self.client.force_login(self.admin)
-        page = self.client.get(self.url('manage_week', self.old.pk), {'q': '同名', 'state': 'missing'})
-        self.assertEqual((page.context['required'], page.context['submitted'], page.context['missing'], page.context['rate']), (2, 1, 1, '50%'))
+        page = self.client.get(self.url('manage_week', self.old.pk), {'q': '同名', 'state': 'missing'}, follow=True)
+        self.assertEqual(page.context['pdf_stats'], {'required': 2, 'submitted': 1, 'missing': 1, 'rate': '50%'})
         self.assertEqual([row['user'].pk for row in page.context['rows']], [self.other.pk])
-        subgroup = self.client.get(self.url('manage_week', self.old.pk), {'scope': f'group:{self.group.pk}'})
-        self.assertEqual((subgroup.context['required'], subgroup.context['rate']), (0, '—'))
+        self.assertContains(page, '周报摘要')
+        self.assertContains(page, '完整pdf查看')
+        self.assertNotContains(page, '<th>科研合计</th>')
+        subgroup = self.client.get(self.url('manage_week', self.old.pk), {'scope': f'group:{self.group.pk}'}, follow=True)
+        self.assertEqual(subgroup.context['pdf_stats']['required'], 0)
+        self.assertEqual(subgroup.context['pdf_stats']['rate'], '—')
         self.assertContains(subgroup, '教师选填')
         self.client.force_login(exempt)
         personal = self.client.get(self.url('my_week', self.old.pk))
         self.assertEqual(personal.context['state'], '免交')
         self.assertTrue(personal.context['allowed'])
+
+    def test_management_links_to_both_reports_in_the_same_row(self):
+        self.upload(self.student)
+        latest = PdfSubmission.objects.get()
+        _, summary = services.write(self.student, self.old, {
+            'schema_version': 2,
+            **{section: {field: {'state': 'NONE', 'items': []} for field in ('work', 'results', 'issues', 'plan')}
+               for section in ('research', 'project')},
+        }, 0, uuid4())
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get('/'), f'href="{reverse("manage_home")}"')
+        portal = self.client.get(reverse('portal', args=[self.old.pk]), {'q': self.student.name})
+        self.assertContains(portal, f'href="{reverse("version", args=[summary.pk])}">周报摘要</a>')
+        self.assertContains(portal, f'href="{self.url("reader", latest.pk)}">完整pdf查看</a>')
+        self.assertNotContains(portal, 'PDF 周报管理')
 
     def test_admin_cannot_upload_and_feature_flag(self):
         self.assertEqual(self.upload(self.admin).status_code, 403)

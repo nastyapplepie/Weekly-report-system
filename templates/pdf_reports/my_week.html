@@ -11,26 +11,26 @@
 </div>
 <section class="card">
   <form method="get" action="{% url 'pdf_reports:my_home' %}" class="scope-bar">
-    <label>报告周期
-      <select name="period">{% for p in periods %}<option value="{{ p.pk }}" {% if p.pk == period.pk %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+    <label>周报所属周
+      <select name="period" onchange="this.form.requestSubmit()">{% for p in periods %}<option value="{{ p.pk }}" {% if p.pk == period.pk %}selected{% endif %}>{{ p }}{% if p.is_legacy %}（旧周期）{% endif %}</option>{% endfor %}</select>
     </label>
     <button class="secondary">切换周期</button>
   </form>
   {% if allowed %}
-    <h2>{% if latest %}提交新版本{% else %}上传周报{% endif %}</h2>
+    <h2>{% if latest %}替换 PDF{% else %}上传周报{% endif %} · {{ period }}</h2>
     <form id="pdf-upload" method="post" enctype="multipart/form-data" action="{% url 'pdf_reports:submit' period.pk %}">
       {% csrf_token %}
       {{ form.upload_token }}{{ form.upload_token.errors }}{{ form.non_field_errors }}
       <p>{{ form.file.label_tag }} {{ form.file }} {{ form.file.errors }}</p>
-      <p class="muted">每次上传一个 PDF，上限 {{ max_bytes|filesizeformat }}。重新提交会保留旧版本。</p>
-      <button>{% if latest %}提交新版本{% else %}提交 PDF{% endif %}</button>
+      <p class="muted">每次上传一个 PDF，上限 {{ max_bytes|filesizeformat }}。同一周只保留最后上传的文件。</p>
+      <button>{% if latest %}替换 PDF{% else %}提交 PDF{% endif %}</button>
     </form>
   {% else %}
     <p class="muted">此周期不开放你的 PDF 提交。</p>
   {% endif %}
 </section>
 <section class="card">
-  <h2>本周提交记录</h2>
+  <h2>当前 PDF 文件</h2>
   {% include 'pdf_reports/_version_list.html' %}
 </section>
 {% endblock %}

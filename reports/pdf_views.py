@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST, require_safe
 from . import access, pdf_services, pdf_zip, services
 from .domain import Conflict, RuleError
 from .models import PdfSubmission, PdfZipJob, Period, User
-from .pdf_forms import PdfManageFilterForm, PdfScopeForm, PdfUploadForm
+from .pdf_forms import PdfScopeForm, PdfUploadForm
 from .pdf_storage import private_path
 
 logger = logging.getLogger(__name__)
@@ -49,12 +49,13 @@ def my_pdf_home(request):
 
 
 def render_my_week(request, period, form=None, status=200):
-    versions = list(PdfSubmission.objects.filter(report__user=request.user, report__period=period)
-                    .select_related('report__period').order_by('-version'))
+    latest = (PdfSubmission.objects.filter(report__user=request.user, report__period=period)
+              .select_related('report__period').first())
     voluntary, exempt = pdf_services.personal_policy(request.user, period)
     may_submit = pdf_services.may_submit(request.user, period, timezone.now())
-    if versions:
-        state = '自愿提交' if voluntary else '逾期已交' if versions[-1].late else '已交'
+    if latest:
+        first_at = latest.report.first_submitted_at or latest.submitted_at
+        state = '自愿提交' if voluntary else '逾期已交' if first_at >= period.deadline else '已交'
     elif exempt:
         state = '免交'
     elif may_submit and not voluntary:
@@ -62,7 +63,7 @@ def render_my_week(request, period, form=None, status=200):
     else:
         state = '未提交'
     return render(request, 'pdf_reports/my_week.html', {
-        'period': period, 'periods': weeks(), 'versions': versions, 'latest': versions[0] if versions else None,
+        'period': period, 'periods': weeks(), 'versions': [latest] if latest else [], 'latest': latest,
         'form': form if form is not None else PdfUploadForm(initial={'upload_token': uuid4()}),
         'allowed': may_submit, 'state': state, 'max_bytes': settings.PDF_REPORT_MAX_BYTES,
         'voluntary': voluntary, 'exempt': exempt,
@@ -90,7 +91,7 @@ def submit_pdf(request, period_id):
     if not form.is_valid():
         return render_my_week(request, period, form, status=400)
     try:
-        version = pdf_services.submit(request.user, period, form.cleaned_data['file'], form.cleaned_data['upload_token'])
+        pdf_services.submit(request.user, period, form.cleaned_data['file'], form.cleaned_data['upload_token'])
     except Conflict as error:
         fresh = PdfUploadForm(initial={'upload_token': uuid4()})
         messages.error(request, str(error))
@@ -102,7 +103,7 @@ def submit_pdf(request, period_id):
         logger.warning('PDF upload could not be stored (%s)', type(error).__name__)
         form.add_error(None, '暂时无法保存 PDF，请稍后重试。')
         return render_my_week(request, period, form, status=503)
-    messages.success(request, f'PDF 周报已提交（第 {version.version} 版）。')
+    messages.success(request, f'{period} 的 PDF 周报已提交。')
     return redirect('pdf_reports:my_week', period_id)
 
 
@@ -121,41 +122,17 @@ def my_pdf_history(request):
 def manage_pdf_home(request):
     if not access.can_manage_any(request.user):
         raise PermissionDenied
-    scope = access.resolve_scope(request.user, request.GET.get('scope'))
-    return redirect(reverse('pdf_reports:manage_week', args=[requested_week(request).pk], query={'scope': scope.key}))
+    return manage_pdf_week(request, requested_week(request).pk)
 
 
 @login_required
 @require_safe
 def manage_pdf_week(request, period_id):
-    form = PdfManageFilterForm(request.GET)
     scope = access.resolve_scope(request.user, request.GET.get('scope'))
-    if not form.is_valid():
-        return HttpResponseBadRequest('筛选参数有误。')
     period = existing_week(period_id)
-    all_rows = pdf_services.weekly_rows(period, scope)
-    required = sum(row['required'] for row in all_rows)
-    submitted = sum(row['required'] and bool(row['latest']) for row in all_rows)
-    name = form.cleaned_data['q'].casefold()
-    rows = [row for row in all_rows if name in row['user'].name.casefold()]
-    state = form.cleaned_data['state']
-    if state == 'submitted':
-        rows = [row for row in rows if row['latest']]
-    elif state == 'missing':
-        rows = [row for row in rows if row['required'] and not row['latest']]
-    elif state == 'late':
-        rows = [row for row in rows if row['late']]
-    elif state == 'exempt':
-        rows = [row for row in rows if row['exempt']]
-    jobs = PdfZipJob.objects.none()
-    if access.is_super(request.user):
-        jobs = PdfZipJob.objects.filter(creator=request.user, period=period, scope_key=scope.key).order_by('-pk')[:10]
-    return render(request, 'pdf_reports/manage_week.html', {
-        'period': period, 'periods': weeks(), 'rows': rows, 'form': form, 'state': state,
-        'scope': scope, 'scopes': access.scopes_for(request.user), 'state_choices': PdfManageFilterForm.STATES,
-        'required': required, 'submitted': submitted, 'missing': required - submitted,
-        'rate': f'{submitted / required:.0%}' if required else '—', 'jobs': jobs,
-    })
+    return redirect(reverse('portal', args=[period.pk], query={
+        'scope': scope.key, 'q': request.GET.get('q', ''), 'pdf_state': request.GET.get('state', ''),
+    }))
 
 
 @login_required
@@ -223,7 +200,7 @@ def create_pdf_zip(request, period_id):
         job = pdf_zip.create_job(request.user, period, scope)
     except RuleError as error:
         messages.error(request, str(error))
-        return redirect(reverse('pdf_reports:manage_week', args=[period_id], query={'scope': scope.key}))
+        return redirect(reverse('portal', args=[period_id], query={'scope': scope.key}))
     return redirect('pdf_reports:zip_job', job.pk)
 
 
@@ -240,7 +217,13 @@ def accessible_zip(request, job_id):
 def pdf_zip_job(request, job_id):
     job = accessible_zip(request, job_id)
     expired = job.state == 'expired' or bool(job.expires_at and job.expires_at <= timezone.now())
-    return render(request, 'pdf_reports/zip_job.html', {'job': job, 'expired': expired})
+    stale = False
+    if job.state == 'done' and not expired:
+        try:
+            pdf_zip.checked_versions(job, request.user)
+        except PermissionDenied:
+            stale = True
+    return render(request, 'pdf_reports/zip_job.html', {'job': job, 'expired': expired, 'stale': stale})
 
 
 @login_required

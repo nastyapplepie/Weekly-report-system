@@ -29,7 +29,6 @@ class PdfZipTests(PdfFixture):
         job = PdfZipJob.objects.get()
         self.assertEqual(response.url, self.url('zip_job', job.pk))
         self.assertContains(self.client.get(response.url), '等待后台打包')
-        self.upload(self.student, data=sample_pdf(725))
         # Exercise the actual composition with the existing worker and its recovery branch.
         PdfZipJob.objects.filter(pk=job.pk).update(state='running')
         call_command('worker', once=True)
@@ -43,6 +42,12 @@ class PdfZipTests(PdfFixture):
             self.assertEqual(len(set(archive.namelist())), 2)
             files = {entry.split('_', 1)[0]: archive.read(entry) for entry in archive.namelist()}
             self.assertEqual(files, {str(self.student.pk): latest, str(self.other.pk): self.data})
+        self.upload(self.student, data=sample_pdf(725))
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url('zip_download', job.pk)).status_code, 403)
+        new_job_response = self.create_zip()
+        self.assertEqual(new_job_response.url, self.url('zip_job', PdfZipJob.objects.latest('pk').pk))
+        self.assertEqual(PdfZipJob.objects.count(), 2)
 
     def test_group_zip_and_download_scope_rechecked(self):
         self.upload(self.student)

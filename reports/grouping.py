@@ -14,7 +14,7 @@ from .services import audit
 
 
 def week_start(value):
-    """任意日期（或 YYYY-MM-DD）归一到所在周期的起始周六。"""
+    """任意日期（或 YYYY-MM-DD）归一到所在周的周一。"""
     if isinstance(value, str):
         try:
             value = date.fromisoformat(value.strip())

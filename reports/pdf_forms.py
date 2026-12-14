@@ -24,4 +24,4 @@ class PdfScopeForm(forms.Form):
 class PdfManageFilterForm(PdfScopeForm):
     STATES = [('', '全部状态'), ('submitted', '已交'), ('missing', '未交'), ('late', '逾期已交'), ('exempt', '免交')]
     q = forms.CharField(required=False, max_length=150)
-    state = forms.ChoiceField(choices=STATES, required=False)
+    pdf_state = forms.ChoiceField(choices=STATES, required=False)

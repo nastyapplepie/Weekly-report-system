@@ -42,15 +42,19 @@ class Conflict(RuleError):
     pass
 
 
-def period_dates(now):
+def monday_of(date):
+    return date - timedelta(days=date.weekday())
+
+
+def period_dates(now, *, legacy=False):
     date = now.astimezone(SHANGHAI).date()
-    start = date - timedelta(days=(date.weekday() - 5) % 7)
+    start = date - timedelta(days=(date.weekday() - 5) % 7) if legacy else monday_of(date)
     end = start + timedelta(days=6)
     return start, end, datetime.combine(end, time(18), SHANGHAI)
 
 
-def first_deadline(created):
-    deadline = period_dates(created)[2]
+def first_deadline(created, *, legacy=False):
+    deadline = period_dates(created, legacy=legacy)[2]
     return deadline if deadline > created else deadline + timedelta(days=7)
 
 

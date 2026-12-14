@@ -3,15 +3,11 @@
 """按周的甘特图布局。
 
 服务器端算好月份表头、每个任务占哪几列、今天的位置，模板用 CSS 网格画出来，
-不依赖外部图表库或 CDN，在国内网络和手机上都能打开。每一列是一周（周六至周五，与周报周期一致）。
+不依赖外部图表库或 CDN，在国内网络和手机上都能打开。每一列是一周（周一至周日，与周报周期一致）。
 """
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-
-
-def week_of(day):
-    """该日期所在周的周六（周期起始日）。"""
-    return day - timedelta(days=(day.weekday() - 5) % 7)
+from .domain import monday_of as week_of
 
 
 @dataclass

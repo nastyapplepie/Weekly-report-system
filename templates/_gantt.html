@@ -19,6 +19,6 @@
       <div class="gantt-today" style="--offset: {{ chart.today_offset|unlocalize }}" data-offset="{{ chart.today_offset|unlocalize }}" data-weeks="{{ chart.weeks }}" data-date="{{ chart.today|date:'Y-m-d' }}" title="今天 {{ chart.today|date:'Y-m-d' }}"><span class="gantt-today-flag">{{ chart.today|date:'n/j' }}</span></div>
     </div>
   </div>
-  <p class="gantt-legend"><span><i class="key bar"></i>进度</span><span><i class="key late"></i>已过期未完成</span><span><i class="key done"></i>已完成</span><span><i class="key milestone"></i>里程碑</span><span><i class="key today"></i>今天</span><span class="muted">每格一周（周六至周五）</span></p>
+  <p class="gantt-legend"><span><i class="key bar"></i>进度</span><span><i class="key late"></i>已过期未完成</span><span><i class="key done"></i>已完成</span><span><i class="key milestone"></i>里程碑</span><span><i class="key today"></i>今天</span><span class="muted">每格一周（周一至周日）</span></p>
 </div>
 {% else %}<p class="empty">{{ empty_text|default:'还没有任务。' }}</p>{% endif %}

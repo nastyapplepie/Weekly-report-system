@@ -3,10 +3,11 @@
 {% block content %}
 <div class="page-head">
   <div><h1>PDF 周报打包</h1><p>{{ job.period }}</p></div>
-  <a class="button secondary" href="{% url 'pdf_reports:manage_week' job.period_id %}?scope={{ job.scope_key|urlencode }}">返回 PDF 周报管理</a>
+  <a class="button secondary" href="{% url 'portal' job.period_id %}?scope={{ job.scope_key|urlencode }}">返回周报管理</a>
 </div>
 <section class="card">
   {% if expired %}<p>ZIP 已过期，可以返回重新生成。</p>
+  {% elif stale %}<p>周报文件或小组范围已更新，请返回周报管理重新生成 ZIP。</p>
   {% elif job.state == 'done' %}
     <p>可以下载 {{ job.manifest|length }} 份 PDF。链接有效至 {{ job.expires_at|date:'Y-m-d H:i' }}。</p>
     <a class="button" href="{% url 'pdf_reports:zip_download' job.pk %}">下载 ZIP</a>

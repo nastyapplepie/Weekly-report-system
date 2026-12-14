@@ -11,7 +11,7 @@
 {% if edit_mode %}
 <section class="card">
   <h2>新建小组</h2>
-  <p class="muted small">生效周期按所选日期所在的周（周六至周五）计算，可以选择过去的周用于补录。分组变动只影响“谁能看到”和各组的历史统计，不改动任何周报正文，也不影响已生成的导出文件；每次变动都写入审计记录。</p>
+  <p class="muted small">生效周期按所选日期所在的周（周一至周日）计算，可以选择过去的周用于补录。分组变动只影响“谁能看到”和各组的历史统计，不改动任何周报正文，也不影响已生成的导出文件；每次变动都写入审计记录。</p>
   <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="create"><input name="name" maxlength="100" required placeholder="小组名称" aria-label="小组名称"><button>新建</button></form>
 </section>
 {% endif %}

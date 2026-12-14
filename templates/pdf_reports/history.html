@@ -4,7 +4,7 @@
 <div class="page-head">
   <h1>{% if not personal %}{{ member.name }} · {% endif %}PDF 周报历史</h1>
   {% if personal %}<a class="button secondary" href="{% url 'pdf_reports:my_home' %}">返回当前周</a>
-  {% else %}<a class="button secondary" href="{% url 'pdf_reports:manage_home' %}">返回 PDF 周报管理</a>{% endif %}
+  {% else %}<a class="button secondary" href="{% url 'manage_home' %}">返回周报管理</a>{% endif %}
 </div>
 {% for report in reports %}
   <section class="card">

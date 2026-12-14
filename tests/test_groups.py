@@ -249,7 +249,7 @@ class GroupTests(TransactionTestCase):
         submission = self.submit(self.c)
         response = self.login(self.root).post('/manage/groups/', {'action': 'add', 'group': self.A.pk, 'user': self.c.pk, 'role': 'member', 'start': '2026-10-01'})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(M.objects.get(user=self.c, group=self.A).start, date(2026, 9, 26))  # 归一到所在周的周六
+        self.assertEqual(M.objects.get(user=self.c, group=self.A).start, date(2026, 9, 28))  # 归一到所在周的周一
         self.assertTrue(Audit.objects.filter(action='membership_add', operator=self.root).exists())
         self.assertEqual(self.login(self.lead_a).get(f'/submissions/{submission.pk}/').status_code, 200)
         self.assertEqual(Submission.objects.get(pk=submission.pk).digest, submission.digest)
@@ -264,7 +264,7 @@ class GroupTests(TransactionTestCase):
         grouping.add_membership(self.root, self.A, self.a, M.LEADER, '2026-10-24')  # 首尾相接不算重叠
         grouping.change_role(self.root, M.objects.get(user=self.a, group=self.A, role=M.LEADER), '2026-10-31')
         history = list(M.objects.filter(user=self.a, group=self.A).order_by('start').values_list('role', 'start', 'end'))
-        self.assertEqual(history, [(M.MEMBER, EARLY, date(2026, 10, 24)), (M.LEADER, date(2026, 10, 24), date(2026, 10, 31)), (M.MEMBER, date(2026, 10, 31), None)])
+        self.assertEqual(history, [(M.MEMBER, EARLY, date(2026, 10, 19)), (M.LEADER, date(2026, 10, 19), date(2026, 10, 26)), (M.MEMBER, date(2026, 10, 26), None)])
 
     def test_G21_stopped_leader_loses_access(self):
         submission = self.submit(self.a)

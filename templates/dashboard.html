@@ -5,16 +5,13 @@
     <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
       <h1 style="margin:0;">{% if is_leader %}小组概览{% else %}首页{% endif %}</h1>
       <a class="button secondary"
-         href="https://pan.baidu.com/disk/main?from=homeFlow&amp;_at_=1796836874000#/enjoytogether?category=all&amp;path=%2F%3Cshare%3E3651342906-1015760660646029%2F%E5%91%A8%E6%8A%A5%E6%B1%87%E6%80%BB"
-         target="_blank"
-         rel="noopener noreferrer"
+         href="{% url 'manage_home' %}"
          style="font-size:14px; padding:6px 12px; white-space:nowrap;">
-        周报汇总查看 ↗
+        周报汇总查看
       </a>
     </div>
     <p class="muted">本周 {{ this_week }} · 截止 {{ this_week.deadline|date:'n月j日 H:i' }}</p>
   </div>
-  <a class="button secondary" href="{% url 'manage_home' %}">周报管理（免交、退回、导出）</a>
 </div>
 
 {% if is_super and feedback %}{% include '_feedback_new.html' %}{% endif %}

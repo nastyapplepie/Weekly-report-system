@@ -21,10 +21,11 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST, require_http_methods
-from . import access, accounts, dashboard, gantt, grouping, manuals, planning
+from . import access, accounts, dashboard, gantt, grouping, manuals, pdf_services, planning
 from .domain import Conflict, EDITOR_FIELDS, FIELDS, GUIDES, POINT_MAX, RuleError, SECTIONS, empty_payload, first_deadline, upgrade
-from .models import Draft, ExportJob, Group, GroupMembership, Instruction, Mail, Period, Report, ReturnEvent, Submission, Task, User
+from .models import Draft, ExportJob, Group, GroupMembership, Instruction, Mail, PdfZipJob, Period, Report, ReturnEvent, Submission, Task, User
 from .forms import ChangeOwnPasswordForm
+from .pdf_forms import PdfManageFilterForm
 from .services import active, audit, backfill, can_write, create_export, eligible, email_enabled, is_voluntary, obliged_from, period_for, queue_reminders, recent_reminders, reminder_candidates, render_mail, return_report, rows, set_exemption, site, staff, voluntary_rows, write
 
 
@@ -410,14 +411,14 @@ def version(request, submission_id):
 def portal(request, period_id):
     scope = access.resolve_scope(request.user, request.GET.get('scope'))
     period = get_object_or_404(Period, pk=period_id)
+    form = PdfManageFilterForm(request.GET)
+    if not form.is_valid():
+        return HttpResponse('筛选参数有误。', status=400)
     data = rows(period, scope)
     visible_ids = [r['user'].pk for r in data]
     required = [r for r in data if not r['exempt']]
     submitted = sum(bool(r['latest']) for r in required)
     for row in data:
-        row['count_values'] = [row['counts'][f'{s}_{f}'] if row['counts'] else None for s in SECTIONS for f in FIELDS]
-        row['research_total'] = sum(row['counts'][f'research_{f}'] for f in FIELDS) if row['counts'] else None
-        row['project_total'] = sum(row['counts'][f'project_{f}'] for f in FIELDS) if row['counts'] else None
         row['last_mail'] = Mail.objects.filter(period=period, user=row['user'], kind='reminder').order_by('-updated_at').first()
         # 退回对所有小组生效；其他组长也要看到退回人和原因。
         row['open_return'] = ReturnEvent.objects.filter(report=row['report'], resolved__isnull=True).select_related('operator').order_by('-pk').first() if row['report'] and row['report'].returned else None
@@ -427,22 +428,56 @@ def portal(request, period_id):
         else:
             exempted = {g.pk for g in row['group_exempt']}
             row['exempt_actions'] = [{'group': g, 'label': g.name, 'exempt': g.pk in exempted} for g in row['relevant_groups']]
-    state_filter = request.GET.get('state', '')
-    if state_filter:
-        if state_filter == '未交':
-            data = [r for r in data if not r['latest'] and not r['exempt']]
-        elif state_filter == '已提交':
-            data = [r for r in data if r['latest']]
-        elif state_filter == '免交':
-            data = [r for r in data if r['exempt']]
-        else:
-            data = [r for r in data if state_filter in r['state']]
     teacher_rows = voluntary_rows(period, scope)  # 老师自愿写的周报单独列出，不计入上面的应交和提交率
     for row in teacher_rows:
         row['open_return'] = ReturnEvent.objects.filter(report=row['report'], resolved__isnull=True).select_related('operator').order_by('-pk').first() if row['report'].returned else None
+    pdf_rows, pdf_stats, pdf_jobs = {}, None, []
+    if settings.PDF_REPORTS_ENABLED:
+        pdf_rows = {row['user'].pk: row for row in pdf_services.weekly_rows(period, scope)}
+        pdf_required = sum(row['required'] for row in pdf_rows.values())
+        pdf_submitted = sum(row['required'] and bool(row['latest']) for row in pdf_rows.values())
+        pdf_stats = {'required': pdf_required, 'submitted': pdf_submitted, 'missing': pdf_required - pdf_submitted,
+                     'rate': f'{pdf_submitted / pdf_required:.0%}' if pdf_required else '—'}
+        if access.is_super(request.user):
+            pdf_jobs = PdfZipJob.objects.filter(creator=request.user, period=period, scope_key=scope.key).order_by('-pk')[:10]
+        listed = set(visible_ids) | {row['user'].pk for row in teacher_rows}
+        for user_id, pdf in pdf_rows.items():
+            if user_id not in listed:
+                row = {'user': pdf['user'], 'groups': pdf['groups'], 'state': '选填' if pdf['voluntary'] else '本周不应交'}
+                (teacher_rows if pdf['voluntary'] else data).append(row)
+    state_filter = request.GET.get('state', '')
+    pdf_state = form.cleaned_data['pdf_state']
+    name = form.cleaned_data['q']
+
+    def matching(row):
+        pdf = row['pdf']
+        summary_match = {
+            '未交': row.get('obligation') and not row.get('latest') and not row.get('exempt'),
+            '已提交': bool(row.get('latest')),
+            '免交': row.get('exempt'),
+        }.get(state_filter, state_filter in row['state'])
+        pdf_match = not pdf_state or pdf and {
+            'submitted': bool(pdf['latest']), 'missing': pdf['required'] and not pdf['latest'],
+            'late': pdf['late'], 'exempt': pdf['exempt'],
+        }[pdf_state]
+        return name.casefold() in row['user'].name.casefold() and summary_match and pdf_match
+
+    for row in data + teacher_rows:
+        row['pdf'] = pdf_rows.get(row['user'].pk)
+    data = [row for row in data if matching(row)]
+    teacher_rows = [row for row in teacher_rows if matching(row)]
     jobs = [job for job in ExportJob.objects.filter(period=period).select_related('creator').order_by('-pk')[:100] if access.can_access_job(request.user, job)][:20]
     mails = Mail.objects.filter(period=period, user_id__in=visible_ids).select_related('user', 'operator').order_by('-pk')[:30]
-    return render(request, 'portal.html', {'period': period, 'periods': Period.objects.all(), 'scope': scope, 'scopes': access.scopes_for(request.user), 'is_super': access.is_super(request.user), 'rows': data, 'teacher_rows': teacher_rows, 'state_filter': state_filter, 'state_options': ['未交', '已提交', '逾期', '免交', '待修改'],'required': len(required), 'submitted': submitted, 'missing': len(required) - submitted, 'rate': f'{submitted / len(required):.0%}' if required else '—', 'columns': [f'{s}·{f}' for s in SECTIONS.values() for f in FIELDS.values()], 'jobs': jobs, 'mails': mails})
+    return render(request, 'portal.html', {
+        'period': period, 'periods': Period.objects.all(), 'scope': scope, 'scopes': access.scopes_for(request.user),
+        'rows': data, 'teacher_rows': teacher_rows, 'state_filter': state_filter,
+        'state_options': ['未交', '已提交', '逾期', '免交', '待修改'],
+        'required': len(required), 'submitted': submitted, 'missing': len(required) - submitted,
+        'rate': f'{submitted / len(required):.0%}' if required else '—',
+        'columns': [f'{s}·{f}' for s in SECTIONS.values() for f in FIELDS.values()], 'jobs': jobs, 'mails': mails,
+        'pdf_stats': pdf_stats, 'pdf_jobs': pdf_jobs, 'pdf_state': pdf_state,
+        'pdf_state_choices': PdfManageFilterForm.STATES, 'name_filter': name,
+    })
 
 
 @login_required
@@ -634,7 +669,7 @@ def password_change(request):
 
 @login_required
 def groups(request):
-    """分组维护：仅最高权限。生效周期按所选日期所在的周（周六至周五）计算。"""
+    """分组维护：仅最高权限。生效周期按所选日期所在的周（周一至周日）计算。"""
     staff(request.user)
     if request.method == 'POST':
         action = request.POST.get('action')

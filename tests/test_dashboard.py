@@ -184,7 +184,7 @@ class DashboardTests(TransactionTestCase):
         today = date(2026, 11, 16)
         task = lambda pk, start, end, progress: SimpleNamespace(pk=pk, title=f'任务{pk}', start=start, end=end, progress=progress, is_milestone=False)
         chart = gantt.build([task(1, date(2026, 10, 1), date(2026, 11, 5), 50), task(2, date(2026, 10, 5), date(2026, 11, 1), 100), task(3, date(2026, 11, 20), date(2026, 12, 31), 0)], today)
-        self.assertEqual(chart.start.weekday(), 5)  # 每列从周六开始
+        self.assertEqual(chart.start.weekday(), 0)  # 每列从周一开始
         self.assertEqual(chart.start, gantt.week_of(date(2026, 10, 1)))
         self.assertEqual(sum(span for _, span, _ in chart.months), chart.weeks)
         self.assertTrue(all(label == '' if span == 1 else span >= 3 or '年' not in label for label, span, _ in chart.months))  # 一周宽不写字，两周宽不带年份

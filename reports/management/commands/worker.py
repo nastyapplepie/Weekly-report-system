@@ -13,6 +13,7 @@ from django.utils import timezone
 from reports import access
 from reports.documents import generate
 from reports.models import ExportJob, Mail, PdfZipJob
+from reports.pdf_services import cleanup_superseded_files
 from reports.pdf_zip import expire_jobs, process_one_job
 from reports.services import active, email_enabled, reminder_candidates
 
@@ -43,6 +44,7 @@ class Command(BaseCommand):
                 if settings.PDF_REPORTS_ENABLED:
                     did_work = process_one_job() or did_work
                     if time.monotonic() >= next_zip_cleanup:
+                        cleanup_superseded_files()
                         expire_jobs()
                         next_zip_cleanup = time.monotonic() + 60
                 if options['once']:

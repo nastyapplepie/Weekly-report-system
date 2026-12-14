@@ -104,20 +104,20 @@ class BusinessTests(TransactionTestCase):
         self.assertFalse(Report.objects.filter(user=self.user, period=next_period).exists())
 
     def test_T20_exact_deadline(self):
-        _, before = self.submit(now=instant(16,17,59,59))
-        _, at = self.submit(user=self.other, now=instant(16,18))
+        _, before = self.submit(now=self.period.deadline - timedelta(seconds=1))
+        _, at = self.submit(user=self.other, now=self.period.deadline)
         self.assertLess(before.submitted_at, self.period.deadline)
         self.assertEqual(at.submitted_at, self.period.deadline)
 
     def test_T21_first_late_submission(self):
-        self.submit(now=instant(17))
+        self.submit(now=self.period.deadline + timedelta(seconds=1))
         self.assertNotIn(self.user, reminder_candidates(self.period))
         self.assertGreater(Report.objects.get(user=self.user).first_submitted_at,self.period.deadline)
 
     def test_T22_locked_after_deadline(self):
         self.submit()
         with self.assertRaises(RuleError):
-            write(self.user,self.period,valid_payload(),1,now=instant(16,18))
+            write(self.user,self.period,valid_payload(),1,now=self.period.deadline)
 
     @override_settings(EMAIL_ENABLED=True)  # 邮件默认关闭；保留代码路径的覆盖，便于以后重新开启
     def test_T23_return_outbox_atomic(self):
@@ -189,9 +189,20 @@ class BusinessTests(TransactionTestCase):
         self.assertTrue(Obligation.objects.filter(user=self.user,period=self.period).exists())
 
     def test_T35_backfill_after_outage(self):
-        with patch('reports.services.timezone.now',return_value=instant(25)):
+        with patch('reports.services.timezone.now',return_value=instant(26)):
             backfill()
         self.assertEqual(Obligation.objects.filter(user=self.user).count(),3)
+
+    def test_backfill_keeps_existing_saturday_period(self):
+        legacy = Period.objects.create(start=instant(3).date(), end=instant(9).date(), deadline=instant(9, 18))
+        User.objects.filter(pk=self.user.pk).update(created_at=instant(7))
+        with patch('reports.services.timezone.now', return_value=instant(19)):
+            backfill()
+            self.assertEqual(period_for(instant(7)), legacy)
+            self.assertEqual(period_for(instant(19)).start, instant(19).date())
+        self.assertFalse(Period.objects.filter(start=instant(5).date()).exists())
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.deadline, instant(9, 18))
 
     def test_T36_threshold_change(self):
         self.submit(text='中'*20)

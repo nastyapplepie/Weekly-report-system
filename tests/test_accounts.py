@@ -96,10 +96,10 @@ class AccountTests(TransactionTestCase):
         report = accounts.import_members(self.root, file, '2026-10-14')
         self.assertTrue(report.ok)
         self.assertEqual(report.new_groups, ['A组', 'B组'])
-        self.assertEqual(report.start, date(2026, 10, 10))
+        self.assertEqual(report.start, date(2026, 10, 12))
         self.assertTrue(User.objects.get(account='2023001').check_password('Weekly-Report-Ww-26'))
         self.assertEqual(Client().post('/login/', {'username': 'LiTest', 'password': 'Weekly-Report-Lt-26'}).status_code, 302)
-        start = date(2026, 10, 10)
+        start = date(2026, 10, 12)
         self.assertEqual(set(M.objects.values_list('user__account', 'group__name', 'role', 'start')), {
             ('zhangtest', 'A组', M.LEADER, start), ('litest', 'A组', M.MEMBER, start), ('litest', 'B组', M.MEMBER, start), ('2023001', 'B组', M.LEADER, start)})
         self.assertEqual(access.led_group_ids(User.objects.get(account='zhangtest')), {Group.objects.get(name='A组').pk})

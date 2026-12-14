@@ -90,6 +90,10 @@ class Period(models.Model):
     class Meta:
         ordering = ['-start']
 
+    @property
+    def is_legacy(self):
+        return self.start.weekday() == 5
+
     def __str__(self):
         return f'{self.start} 至 {self.end}'
 
@@ -125,6 +129,7 @@ class Draft(models.Model):
 class PdfReport(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT)
     period = models.ForeignKey(Period, on_delete=models.PROTECT)
+    first_submitted_at = models.DateTimeField(null=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user', 'period'], name='one_pdf_report')]
@@ -142,14 +147,17 @@ class PdfSubmission(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['report', 'version'], name='one_pdf_version'),
-            models.UniqueConstraint(fields=['report', 'upload_token'], name='one_pdf_upload_token'),
+            models.UniqueConstraint(fields=['report'], name='one_current_pdf_submission'),
             models.CheckConstraint(condition=models.Q(version__gt=0, size_bytes__gt=0), name='pdf_version_positive'),
         ]
 
     @property
     def late(self):
         return self.submitted_at >= self.report.period.deadline
+
+
+class SupersededPdfFile(models.Model):
+    storage_key = models.CharField(max_length=200, unique=True)
 
 
 class PdfZipJob(models.Model):
@@ -249,7 +257,7 @@ class Group(models.Model):
 
 
 class GroupMembership(models.Model):
-    """成员在 [start, end) 周期内属于小组；start/end 均为周期起始的周六，end 为空表示至今。
+    """成员在 [start, end) 周期内属于小组，end 为空表示至今。
 
     组长记录本身即组员身份。同一成员在同一小组的区间不得重叠（服务层加锁校验）。
     """

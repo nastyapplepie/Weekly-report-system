@@ -26,8 +26,7 @@
       <p class="nav-label">小组管理</p>
       <a href="/" class="{% if name == 'home' or name == 'person' and kw.user_id != user.pk %}active{% endif %}">小组概览</a>
       {% for g in led_groups %}<a href="{% url 'group_page' g.pk %}" class="nav-group{% if name == 'group_page' and kw.group_id == g.pk %} active{% endif %}">{{ g.name }}</a>{% endfor %}
-      <a href="{% url 'manage_home' %}" class="{% if name == 'portal' or name == 'job' %}active{% endif %}">周报管理</a>
-      {% if pdf_reports_enabled %}{% include 'pdf_reports/_manage_nav.html' %}{% endif %}
+      <a href="{% url 'manage_home' %}" class="{% if name == 'portal' or name == 'job' or name == 'member_history' or name == 'zip_job' %}active{% endif %}">周报管理</a>
     {% else %}
     <a href="/" class="{% if name == 'home' or name == 'person' or name == 'group_page' %}active{% endif %}">首页{% if unread_count %}<span class="count" title="未读批示">{{ unread_count }}</span>{% endif %}</a>
     {% if pdf_reports_enabled and not is_super %}{% include 'pdf_reports/_my_nav.html' %}{% endif %}
@@ -35,8 +34,7 @@
     {% endwith %}
     {% if is_super %}
       <a href="{% url 'instruction_list' %}" class="{% if name == 'instruction_list' %}active{% endif %}">批示记录{% if feedback_count %}<span class="count" title="新的批示反馈">{{ feedback_count }}</span>{% endif %}</a>
-      <a href="{% url 'manage_home' %}" class="{% if name == 'portal' or name == 'reminders' or name == 'job' %}active{% endif %}">周报管理</a>
-      {% if pdf_reports_enabled %}{% include 'pdf_reports/_manage_nav.html' %}{% endif %}
+      <a href="{% url 'manage_home' %}" class="{% if name == 'portal' or name == 'reminders' or name == 'job' or name == 'member_history' or name == 'zip_job' %}active{% endif %}">周报管理</a>
       <a href="{% url 'members' %}" class="{% if name == 'members' or name == 'member_import' %}active{% endif %}">成员管理</a>
       <a href="{% url 'groups' %}" class="{% if name == 'groups' %}active{% endif %}">分组管理</a>
       <a href="{% url 'settings' %}" class="{% if name == 'settings' %}active{% endif %}">系统设置</a>

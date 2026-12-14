@@ -79,18 +79,18 @@ class DomainTests(unittest.TestCase):
         self.assertEqual(len(validate(p, 20)[0]['research']['work']['items']), 1)
 
     def test_T31_strict_first_deadline(self):
-        self.assertEqual(first_deadline(instant(15)).date().day, 16)
-        self.assertEqual(first_deadline(instant(16, 18)).date().day, 23)
-        self.assertEqual(first_deadline(instant(16, 17, 59)).date().day, 16)
+        self.assertEqual(first_deadline(instant(15)).date().day, 18)
+        self.assertEqual(first_deadline(instant(18, 18)).date().day, 25)
+        self.assertEqual(first_deadline(instant(18, 17, 59)).date().day, 18)
 
-    def test_T33_friday_evening(self):
-        self.assertEqual(period_dates(instant(16, 23))[0].day, 10)
-        self.assertEqual(period_dates(instant(17, 0))[0].day, 17)
+    def test_T33_sunday_to_monday(self):
+        self.assertEqual(period_dates(instant(18, 23, 59, 59))[0].day, 12)
+        self.assertEqual(period_dates(instant(19, 0))[0].day, 19)
 
     def test_T34_cross_year(self):
         start, end, deadline = period_dates(datetime(2027, 1, 1, tzinfo=SHANGHAI))
-        self.assertEqual(str(start), '2026-12-26')
-        self.assertEqual(str(end), '2027-01-01')
+        self.assertEqual(str(start), '2026-12-28')
+        self.assertEqual(str(end), '2027-01-03')
         self.assertEqual(deadline.hour, 18)
 
     def test_control_character_error(self):

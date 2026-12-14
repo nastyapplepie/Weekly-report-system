@@ -1,0 +1,15 @@
+<div>摘要 · {{ row.state }}</div>
+{% if row.pdf %}
+  <div>PDF · {{ row.pdf.state }}{% if row.pdf.exempt %} · 免交{% elif row.pdf.voluntary %} · 教师选填{% endif %}</div>
+{% endif %}
+<div class="inline-forms">
+  {% if row.latest %}<a class="button secondary small" href="{% url 'version' row.latest.pk %}">周报摘要</a>
+  {% else %}<button type="button" class="secondary small" disabled>周报摘要</button>{% endif %}
+  {% if pdf_stats %}
+    {% if row.pdf.latest %}<a class="button secondary small" href="{% url 'pdf_reports:reader' row.pdf.latest.pk %}">完整pdf查看</a>
+    {% else %}<button type="button" class="secondary small" disabled>完整pdf查看</button>{% endif %}
+  {% endif %}
+</div>
+{% if row.pdf.latest %}<small>PDF 最新提交 {{ row.pdf.latest.submitted_at|date:'Y-m-d H:i' }}</small>{% endif %}
+{% if row.pdf %}<small><a href="{% url 'pdf_reports:member_history' row.user.pk %}">历周 PDF</a></small>{% endif %}
+{% if row.open_return %}<small>退回人 {{ row.open_return.operator.name }}：{{ row.open_return.reason }}</small>{% endif %}

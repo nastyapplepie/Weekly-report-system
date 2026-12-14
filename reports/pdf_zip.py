@@ -33,7 +33,7 @@ def create_job(user, period, scope):
         if existing.period_id == period.pk and existing.scope_key == scope.key:
             return existing
         raise Conflict('已有 ZIP 正在处理，请完成后再生成其他范围。')
-    versions = scoped_versions(period, scope).select_related('report__user').order_by('report_id', '-version').distinct('report_id')
+    versions = scoped_versions(period, scope).select_related('report__user').order_by('report_id')
     manifest, total_bytes = [], 0
     for version in versions.iterator():
         total_bytes += version.size_bytes
