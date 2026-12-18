@@ -247,8 +247,7 @@ class GroupTests(TransactionTestCase):
 
     def test_G19_backdated_membership_is_audited_and_content_untouched(self):
         submission = self.submit(self.c)
-        response = self.login(self.root).post('/manage/groups/', {'action': 'add', 'group': self.A.pk, 'user': self.c.pk, 'role': 'member', 'start': '2026-10-01'})
-        self.assertEqual(response.status_code, 302)
+        grouping.add_membership(self.root, self.A, self.c, M.MEMBER, '2026-10-01')
         self.assertEqual(M.objects.get(user=self.c, group=self.A).start, date(2026, 9, 28))  # 归一到所在周的周一
         self.assertTrue(Audit.objects.filter(action='membership_add', operator=self.root).exists())
         self.assertEqual(self.login(self.lead_a).get(f'/submissions/{submission.pk}/').status_code, 200)
@@ -323,3 +322,45 @@ class GroupTests(TransactionTestCase):
         self.assertNotContains(response, 'B组免交（保留已交内容）')  # 默认查看模式：不显示免交按钮
         client.post('/mode/', {'mode': 'edit'})
         self.assertContains(client.get(f'/manage/weeks/{self.period.pk}/?scope=led'), 'B组免交（保留已交内容）')
+
+    def test_immediate_group_roles(self):
+        client = self.login(self.root)
+        client.post('/mode/', {'mode': 'edit'})
+        self.assertNotContains(client.get('/manage/groups/'), 'type="date"')
+        client.post('/manage/groups/', {'action': 'add', 'group': self.A.pk, 'user': self.c.pk, 'role': 'member'})
+        record = M.objects.get(user=self.c, group=self.A)
+        client.post('/manage/groups/', {'action': 'role', 'membership': record.pk, 'role': 'leader'})
+        self.assertEqual(access.led_group_ids(self.c), {self.A.pk})
+        client.post('/manage/groups/', {'action': 'remove', 'membership': record.pk})
+        self.assertEqual(access.current_group_ids(self.c), {self.B.pk})
+        previous = M.objects.get(user=self.c, group=self.B)
+        previous.end = access.current_start() + timedelta(days=7)
+        previous.save()
+        client.post('/manage/groups/', {'action': 'role', 'membership': previous.pk, 'role': 'leader'})
+        self.assertTrue(M.objects.filter(user=self.c, group=self.B, role=M.LEADER, end=None).exists())
+
+    def test_global_leader(self):
+        admin = self.login(self.root)
+        admin.post('/manage/members/', {'action': 'role', 'user': self.u.pk, 'role': 'leader'})
+        self.u.refresh_from_db()
+        new_group = Group.objects.create(name='新组')
+        self.assertEqual(access.led_group_ids(self.u), {self.A.pk, self.B.pk, new_group.pk})
+        self.assertIn(self.u.pk, access.leader_ids_of(self.a))
+        self.assertTrue(access.can_view(self.u, self.c, self.period))
+        self.assertEqual(self.login(self.u).get('/manage/members/').status_code, 403)
+        self.login(self.root).post('/manage/members/', {'action': 'role', 'user': self.u.pk, 'role': 'member'})
+        self.u.refresh_from_db()
+        self.assertFalse(access.can_manage_any(self.u))
+
+    def test_delete_preserves_history(self):
+        admin = self.login(self.root)
+        summary = self.submit(self.a)
+        admin.post('/manage/members/', {'action': 'delete', 'user': self.a.pk})
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.is_active)
+        self.assertNotIn(self.a, admin.get('/manage/members/').context['users'])
+        self.assertFalse(access.current_group_ids(self.a))
+        self.assertTrue(Submission.objects.filter(pk=summary.pk).exists())
+        admin.post('/manage/members/', {'action': 'delete', 'user': self.root.pk})
+        self.root.refresh_from_db()
+        self.assertTrue(self.root.is_active)

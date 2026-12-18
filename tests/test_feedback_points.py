@@ -77,7 +77,7 @@ class FeedbackAndPointsTests(TransactionTestCase):
         Draft.objects.create(report=report, payload=old, revision=1)
         page = self.login(self.a).get(f'/my/weeks/{self.week.pk}/')
         self.assertEqual(page.context['payload']['research']['work']['items'], [{'point': '', 'detail': '旧草稿正文'}])
-        self.assertEqual(page.context['point_max'], 50)
+        self.assertNotContains(page, 'data-point-max')
 
     def test_docx_export_points_bold_then_detail(self):
         write(self.a, self.week, self.payload(), 0, uuid.uuid4(), timezone.now())

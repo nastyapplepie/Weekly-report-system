@@ -3,7 +3,7 @@
   <div>
     <p class="eyebrow">仅最高权限</p>
     <h1>成员管理</h1>
-    <p class="muted">共 {{ users|length }} 个账号。身份标签如“2023级硕士”“2023级博士”“老师”；老师周报选填、不计入提交率。批量加人：点“批量导入”粘贴表格，或“下载成员表”改好后再导入（增量）。{% if not edit_mode %}单个新建、改身份年级课题、重置密码、排序和停用请点“进入编辑”。{% endif %}</p>
+    <p class="muted">共 {{ users|length }} 个账号。身份标签如“2023级硕士”“2023级博士”“老师”；老师周报选填、不计入提交率。批量加人：点“批量导入”粘贴表格，或“下载成员表”改好后再导入（增量）。{% if not edit_mode %}单个新建、改身份年级课题、重置密码、排序、角色、停用和删除请点“进入编辑”。{% endif %}</p>
   </div>
   <div class="head-actions"><a class="button" href="{% url 'member_import' %}">批量导入</a><a class="button secondary" href="{% url 'member_roster' %}">下载成员表</a>{% include '_mode_toggle.html' %}</div>
 </div>
@@ -17,6 +17,7 @@
     <label>账号（登录用，不区分大小写，不能含空格）<input name="account" maxlength="150" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
     <label>密码<input name="password" autocomplete="new-password" required></label>
     <label>身份<select name="identity">{% for value, label in identities %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>管理角色<select name="role"><option value="member">普通成员</option><option value="leader">Leader（所有小组的组长）</option></select></label>
     <label>年级（入学年份，硕士、博士必填）<input name="grade" inputmode="numeric" maxlength="5" placeholder="如 2024"></label>
     <label>课题名称（选填）<input name="topic" maxlength="200"></label>
     <label>邮箱（选填）<input name="email" type="email"></label>
@@ -34,7 +35,7 @@
 
 <section class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>ID</th><th>姓名 / 账号</th><th>身份 / 课题</th><th>本周所属小组</th>{% if edit_mode %}<th>重置密码</th>{% endif %}<th>停用生效周期</th></tr></thead>
+    <thead><tr><th>ID</th><th>姓名 / 账号</th><th>身份 / 课题</th><th>管理角色</th><th>所属小组</th>{% if edit_mode %}<th>重置密码</th>{% endif %}<th>停用生效周期</th>{% if edit_mode %}<th>删除</th>{% endif %}</tr></thead>
     <tbody>
     {% for u in users %}<tr>
       <td>{{ u.pk }}</td>
@@ -43,9 +44,22 @@
         {% if u.tag %}<span class="badge tag">{{ u.tag }}</span>{% else %}学生{% endif %}{% if u.topic and not edit_mode %}<small>{{ u.topic }}</small>{% endif %}
         {% if edit_mode %}<form method="post" class="identity-form" data-identity-was="{{ u.identity }}" data-name="{{ u.name }}">{% csrf_token %}<input type="hidden" name="action" value="identity"><input type="hidden" name="user" value="{{ u.pk }}"><select name="identity" aria-label="{{ u.name }}的身份">{% for value, label in identities %}<option value="{{ value }}"{% if value == u.identity %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><input name="grade" value="{{ u.grade|default_if_none:'' }}" inputmode="numeric" maxlength="5" placeholder="年级" title="入学年份，如 2023；硕士、博士必填，老师不填" aria-label="{{ u.name }}的年级（入学年份）"><input name="topic" class="topic-input" value="{{ u.topic }}" maxlength="200" placeholder="课题名称" aria-label="{{ u.name }}的课题名称"><button class="secondary small">保存</button></form>{% endif %}
       {% endif %}</td>
+      <td>{% if u.is_staff %}最高权限{% elif edit_mode %}
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="action" value="role"><input type="hidden" name="user" value="{{ u.pk }}">
+          <select name="role" aria-label="{{ u.name }}的管理角色"><option value="member">普通成员</option><option value="leader"{% if u.is_global_leader %} selected{% endif %}>Leader（所有小组的组长）</option></select>
+          <button class="secondary small">保存角色</button>
+        </form>
+      {% elif u.is_global_leader %}Leader{% else %}普通成员{% endif %}</td>
       <td>{% if u.is_staff %}—{% else %}{% for g in u.current_groups %}{{ g.name }}{% if not forloop.last %}、{% endif %}{% empty %}未分组{% endfor %}{% endif %}</td>
       {% if edit_mode %}<td>{% if u.is_staff %}<small>在服务器上用 changepassword 修改</small>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><input type="hidden" name="user" value="{{ u.pk }}"><input name="password" autocomplete="new-password" placeholder="新密码" aria-label="{{ u.name }}的新密码" required><button class="secondary small">重置</button></form>{% endif %}</td>{% endif %}
       <td>{% if u.stop_period %}{{ u.stop_period }}{% elif edit_mode and not u.is_staff %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="stop"><input type="hidden" name="user" value="{{ u.pk }}"><select name="period">{% for p in future_periods %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select><button class="secondary small">指定周期停用</button></form>{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% if edit_mode %}<td>{% if not u.is_staff %}
+        <form method="post" onsubmit="return confirm('确认删除成员 {{ u.name|escapejs }}？账号立即失效，登录名和邮箱可重新使用，历史周报保留。')">{% csrf_token %}
+          <input type="hidden" name="user" value="{{ u.pk }}">
+          <button class="danger small" name="action" value="delete">删除成员</button>
+        </form>
+      {% endif %}</td>{% endif %}
     </tr>{% endfor %}
     </tbody>
   </table></div>

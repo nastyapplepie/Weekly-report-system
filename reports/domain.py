@@ -2,8 +2,7 @@
 # Copyright (c) 2026 Kilimetarlop. All rights reserved except as licensed.
 """不访问数据库的周期与正文规则；前端采用相同 Unicode L / Nd 语义。
 
-正文第 2 版（2026-11-16 起）：每条由“要点”（一句话，不超过 50 字）和“详细阐述”组成。
-字数下限（默认 20 个有效字符，后台可调）只管详细阐述。第 1 版正文（每条一段纯文本）读取时视为只有详细阐述。
+每条由一行要点和详细阐述组成。第 1 版纯文本条目读取时视为只有详细阐述。
 """
 import copy
 import unicodedata
@@ -31,7 +30,6 @@ GUIDES = {
                           '例：具体要做的事、截止时间、需要配合的人……'),
 }
 SCHEMA_VERSION = 2
-POINT_MAX = 50
 
 
 class RuleError(ValueError):
@@ -102,8 +100,7 @@ def _check_characters(text, where):
             raise RuleError(f'{where}第 {position} 字符不能进入文档')
 
 
-def validate(payload, threshold=None):
-    """threshold 为 None 时是暂存草稿：只查结构与非法字符；给出阈值时按正式提交检查。"""
+def validate(payload, submitting=False):
     payload = upgrade(payload)
     if not isinstance(payload, dict) or set(payload) != {'schema_version', *SECTIONS} or payload['schema_version'] != SCHEMA_VERSION:
         raise RuleError('正文结构错误，请刷新页面后重试')
@@ -127,21 +124,16 @@ def validate(payload, threshold=None):
                 _check_characters(detail, f'{where} → 第 {index} 条详细阐述')
                 if '\n' in point:
                     raise RuleError(f'{where} → 第 {index} 条：要点只能写一行，展开内容请写在详细阐述里')
-                if len(point) > POINT_MAX:
-                    raise RuleError(f'{where} → 第 {index} 条：要点不能超过 {POINT_MAX} 个字，展开内容请写在详细阐述里')
                 if point or detail.strip():
                     clean.append({'point': point, 'detail': detail})
             if item['state'] == 'NONE' and clean:
                 raise RuleError(f'{where}：暂无状态不得携带正文，请确认清除')
-            if threshold is not None and key in EDITOR_FIELDS:
+            if submitting and key in EDITOR_FIELDS:
                 if item['state'] == 'UNSET' or item['state'] == 'ITEMS' and not clean:
                     raise RuleError(f'{where}：请填写要点或明确勾选暂无')
                 for index, entry in enumerate(clean, 1):
                     if not entry['point']:
                         raise RuleError(f'{where} → 第 {index} 条：请填写要点（一句话概括）')
-                    count = effective_chars(entry['detail'])
-                    if count < threshold:
-                        raise RuleError(f'{where} → 第 {index} 条详细阐述：当前 {count} 个有效字符，当前阈值至少 {threshold} 个。')
             item['items'] = clean
             counts[f'{section}_{key}'] = len(clean) if item['state'] == 'ITEMS' else 0
     return result, counts

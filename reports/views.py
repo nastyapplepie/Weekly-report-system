@@ -22,7 +22,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST, require_http_methods
 from . import access, accounts, dashboard, gantt, grouping, manuals, pdf_services, planning
-from .domain import Conflict, EDITOR_FIELDS, FIELDS, GUIDES, POINT_MAX, RuleError, SECTIONS, empty_payload, first_deadline, upgrade
+from .domain import Conflict, EDITOR_FIELDS, FIELDS, GUIDES, RuleError, SECTIONS, empty_payload, first_deadline, upgrade
 from .models import Draft, ExportJob, Group, GroupMembership, Instruction, Mail, PdfZipJob, Period, Report, ReturnEvent, Submission, Task, User
 from .forms import ChangeOwnPasswordForm
 from .pdf_forms import PdfManageFilterForm
@@ -191,7 +191,7 @@ def group_page(request, group_id):
             member.badge = dashboard.badge(row, period) if row else ('无需提交', 'muted')
             if member.is_teacher and not row:  # 老师周报选填：写了标已交，没写不标“未交”
                 member.badge = dashboard.voluntary_badge(voluntary[member.pk]) if member.pk in voluntary else None
-            member.is_leader = member.pk in leader_ids
+            member.is_leader = member.is_global_leader or member.pk in leader_ids
             own = [t for t in planning.tasks_of_person(member) if not t.is_milestone]
             for task in own:
                 task.state = planning.task_state(task, today)
@@ -367,7 +367,7 @@ def editor(request, period_id):
     draft = Draft.objects.filter(report=report).first() if report else None
     # [(部分键, 部分名, [(小项键, 小项名, (说明, 要点示例, 详细阐述示例)), ...]), ...]
     layout = [(section, name, [(key, label, GUIDES[(section, key)]) for key, label in EDITOR_FIELDS.items()]) for section, name in SECTIONS.items()]
-    return render(request, 'editor.html', {'period': period, 'report': report, 'payload': upgrade(draft.payload) if draft else empty_payload(), 'point_max': POINT_MAX, 'revision': draft.revision if draft else 0, 'threshold': site().min_chars, 'layout': layout, 'voluntary': is_voluntary(request.user, period), 'returns': report.returnevent_set.all() if report else []})
+    return render(request, 'editor.html', {'period': period, 'report': report, 'payload': upgrade(draft.payload) if draft else empty_payload(), 'revision': draft.revision if draft else 0, 'layout': layout, 'voluntary': is_voluntary(request.user, period), 'returns': report.returnevent_set.all() if report else []})
 
 
 @login_required
@@ -552,9 +552,19 @@ def members(request):
                 if action == 'create':
                     user = accounts.create_member(request.user, request.POST.get('name', ''), request.POST.get('account', ''), request.POST.get('password', ''), request.POST.get('email', ''),
                                                   request.POST.get('identity') or User.STUDENT, request.POST.get('grade', ''), request.POST.get('topic', ''))
+                    if request.POST.get('role') == 'leader':
+                        accounts.set_management_role(request.user, user, 'leader')
                     messages.success(request, f'已创建账号 {user.account}（{user.tag or "学生"}）；请把账号和密码告知本人。')
-                elif action == 'identity':
+                elif action == 'delete':
                     target = get_object_or_404(User, pk=request.POST.get('user'))
+                    accounts.delete_member(request.user, target)
+                    messages.success(request, f'已删除成员 {target.name}，历史周报已保留。')
+                elif action == 'role':
+                    target = get_object_or_404(User, pk=request.POST.get('user'), is_active=True)
+                    accounts.set_management_role(request.user, target, request.POST.get('role'))
+                    messages.success(request, f'{target.name} 的管理角色已更新。')
+                elif action == 'identity':
+                    target = get_object_or_404(User, pk=request.POST.get('user'), is_active=True)
                     was_teacher = target.is_teacher
                     user, removed = accounts.set_identity(request.user, target, request.POST.get('identity', ''), request.POST.get('grade', ''), request.POST.get('topic'))
                     if user.is_teacher and not was_teacher:
@@ -565,7 +575,7 @@ def members(request):
                     else:
                         messages.success(request, f'{user.name} 的资料已保存：{user.tag or "学生"}' + (f' · 课题：{user.topic}' if user.topic else '') + '。')
                 elif action == 'reset':
-                    user = get_object_or_404(User, pk=request.POST.get('user'))
+                    user = get_object_or_404(User, pk=request.POST.get('user'), is_active=True)
                     accounts.reset_password(request.user, user, request.POST.get('password', ''))
                     messages.success(request, f'已重置 {user.name}（{user.account}）的密码；该账号已登录的会话随之失效。')
                 elif action == 'stop':
@@ -579,7 +589,7 @@ def members(request):
                     messages.success(request, '停用周期已保存。')
                 elif action == 'sort':
                     ids = list(map(int, request.POST['order'].split(',')))
-                    if set(ids) != set(User.objects.values_list('pk', flat=True)) or len(ids) != len(set(ids)):
+                    if set(ids) != set(User.objects.filter(is_active=True).values_list('pk', flat=True)) or len(ids) != len(set(ids)):
                         raise RuleError('排序必须包含全部成员且不重复')
                     for index, user_id in enumerate(ids):
                         User.objects.filter(pk=user_id).update(sort_order=index)
@@ -593,7 +603,7 @@ def members(request):
     current = period_for()
     next_period = period_for(timezone.now() + timedelta(days=7))
     groups = access.memberships_at(current)
-    users = list(User.objects.all())
+    users = list(User.objects.filter(is_active=True))
     for user in users:
         user.current_groups = groups.get(user.pk, [])
     return render(request, 'members.html', {'users': users, 'future_periods': Period.calendar_weeks().filter(start__gte=next_period.start), 'identities': User.IDENTITIES})
@@ -605,7 +615,7 @@ def member_import(request):
     “检查”只校验不写入；“导入”全有或全无，按增量处理。自动生成的初始密码只在导入完成的这一页显示和下载。"""
     staff(request.user)
     report = credentials = None
-    start = request.POST.get('start') or access.current_start().isoformat()
+    start = access.current_start().isoformat()
     text = request.POST.get('text', '')
     group = request.POST.get('group', '')
     group_id = int(group) if group.isdigit() else None
@@ -669,7 +679,7 @@ def password_change(request):
 
 @login_required
 def groups(request):
-    """分组维护：仅最高权限。生效周期按所选日期所在的周（周一至周日）计算。"""
+    """分组维护：仅最高权限。组内角色立即生效。"""
     staff(request.user)
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -681,13 +691,13 @@ def groups(request):
             elif action == 'archive':
                 grouping.set_archived(request.user, get_object_or_404(Group, pk=request.POST.get('group')), request.POST.get('archived') == '1')
             elif action == 'add':
-                grouping.add_membership(request.user, get_object_or_404(Group, pk=request.POST.get('group')), get_object_or_404(User, pk=request.POST.get('user')), request.POST.get('role', ''), request.POST.get('start', ''), request.POST.get('end') or None)
-            elif action == 'end':
-                grouping.end_membership(request.user, get_object_or_404(GroupMembership, pk=request.POST.get('membership')), request.POST.get('end') or None)
-            elif action == 'role':
-                grouping.change_role(request.user, get_object_or_404(GroupMembership, pk=request.POST.get('membership')), request.POST.get('at', ''))
-            elif action == 'delete':
-                grouping.delete_membership(request.user, get_object_or_404(GroupMembership, pk=request.POST.get('membership')))
+                grouping.set_group_role(request.user, get_object_or_404(Group, pk=request.POST.get('group')),
+                                        get_object_or_404(User, pk=request.POST.get('user'), is_active=True),
+                                        request.POST.get('role', ''))
+            elif action in ('role', 'remove'):
+                record = get_object_or_404(GroupMembership, pk=request.POST.get('membership'))
+                role = None if action == 'remove' else request.POST.get('role', '')
+                grouping.set_group_role(request.user, record.group, record.user, role, record.pk)
             else:
                 raise RuleError('未知操作')
             messages.success(request, '分组已更新并写入审计记录。')
@@ -695,13 +705,14 @@ def groups(request):
             messages.error(request, f'操作失败：{error}')
         return redirect('groups')
     current = access.current_start()
-    group_list = list(Group.objects.prefetch_related('memberships__user'))
+    group_list = list(Group.objects.all())
+    leaders = list(access.global_leaders())
     for group in group_list:
-        group.records = list(group.memberships.all())
-        for record in group.records:
-            record.status = '未开始' if record.start > current else '已结束' if record.end and record.end <= current else '在组'
-            record.last_week = record.end - timedelta(days=1) if record.end else None
-    return render(request, 'groups.html', {'groups': group_list, 'users': User.objects.filter(is_staff=False),'current': current, 'roles': GroupMembership.ROLES})
+        group.records = group.memberships.filter(access.covering(current), user__is_active=True).select_related('user')
+    return render(request, 'groups.html', {
+        'groups': group_list, 'users': User.objects.filter(is_staff=False, is_active=True),
+        'roles': GroupMembership.ROLES, 'global_leaders': leaders,
+    })
 
 
 def activate(request, uid, token):
@@ -745,19 +756,16 @@ def settings_view(request):
     config = site()
     if request.method == 'POST':
         try:
-            threshold = int(request.POST['min_chars'])
-            if not 1 <= threshold <= 10000:
-                raise RuleError('最低有效字符阈值范围 1—10000')
             subject, body = request.POST['subject'], request.POST['body']
             render_mail(subject, request.user, period_for())
             render_mail(body, request.user, period_for())
             if '\n' in subject or '\r' in subject:
                 raise RuleError('邮件主题不能换行')
             config.title = request.POST['title']
-            config.min_chars, config.subject, config.body = threshold, subject, body
+            config.subject, config.body = subject, body
             config.save()
-            audit(request.user, None, 'settings', config, min_chars=threshold)
-            messages.success(request, '配置已保存；已交版本不受阈值变化影响。')
+            audit(request.user, None, 'settings', config)
+            messages.success(request, '配置已保存。')
         except (ValueError, KeyError) as error:
             messages.error(request, str(error))
     import shutil

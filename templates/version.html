@@ -3,7 +3,7 @@
   <div>
     <p class="eyebrow">正式版本（不可修改）</p>
     <h1>{{ submission.report.user.name }} · {{ submission.report.period }}</h1>
-    <p class="muted">v{{ submission.version }} · {{ submission.submitted_at|date:'Y-m-d H:i' }} 提交 · 提交时字数下限 {{ submission.threshold }}</p>
+    <p class="muted">v{{ submission.version }} · {{ submission.submitted_at|date:'Y-m-d H:i' }} 提交{% if submission.threshold %} · 提交时字数下限 {{ submission.threshold }}{% endif %}</p>
   </div>
 </div>
 <section class="card">

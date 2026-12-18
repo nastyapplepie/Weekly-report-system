@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Kilimetarlop. All rights reserved except as licensed.
 from datetime import datetime, timedelta
 import unittest
-from reports.domain import EDITOR_FIELDS, FIELDS, POINT_MAX, SECTIONS, SHANGHAI, RuleError, as_item, effective_chars, empty_payload, first_deadline, period_dates, report_fields, upgrade, validate
+from reports.domain import EDITOR_FIELDS, FIELDS, SECTIONS, SHANGHAI, RuleError, as_item, effective_chars, empty_payload, first_deadline, period_dates, report_fields, upgrade, validate
 
 POINT = '虚构要点'
 
@@ -31,17 +31,15 @@ class DomainTests(unittest.TestCase):
         p = valid_payload()
         del p['research']['work']
         with self.assertRaises(RuleError):
-            validate(p, 20)
+            validate(p, True)
 
     def test_T05_unset_draft_only(self):
         validate(empty_payload())
         with self.assertRaisesRegex(RuleError, '科研进展 → 本周工作'):
-            validate(empty_payload(), 20)
+            validate(empty_payload(), True)
 
-    def test_T06_19_20_boundary(self):
-        with self.assertRaises(RuleError):
-            validate(valid_payload('中' * 19), 20)
-        self.assertEqual(validate(valid_payload('中' * 20), 20)[1]['research_work'], 1)
+    def test_short_detail(self):
+        self.assertEqual(validate(valid_payload('短'), True)[1]['research_work'], 1)
 
     def test_T07_unicode(self):
         import json
@@ -51,12 +49,12 @@ class DomainTests(unittest.TestCase):
 
     def test_T08_multiline_single_item(self):
         text = '汉' * 10 + '\n' + 'A' * 10 + '\n末段'
-        p, counts = validate(valid_payload(text), 20)
+        p, counts = validate(valid_payload(text), True)
         self.assertEqual(counts['research_work'], 1)
         self.assertEqual(p['research']['work']['items'], [item(text)])
 
     def test_T09_all_none(self):
-        self.assertEqual(sum(validate(valid_payload(), 20)[1].values()), 0)
+        self.assertEqual(sum(validate(valid_payload(), True)[1].values()), 0)
 
     def test_submit_requires_only_editable_fields_and_keeps_legacy_text(self):
         payload = empty_payload()
@@ -64,7 +62,7 @@ class DomainTests(unittest.TestCase):
             for key in EDITOR_FIELDS:
                 payload[section][key]['state'] = 'NONE'
         payload['research']['results'] = {'state': 'ITEMS', 'items': [item('旧草稿正文', point='')]}
-        clean, counts = validate(payload, 20)
+        clean, counts = validate(payload, True)
         self.assertEqual(clean, payload)
         self.assertEqual(counts['research_results'], 1)
         self.assertEqual([label for label, _ in report_fields(clean['research'])], ['本周工作', '取得的结果', '下周计划'])
@@ -73,10 +71,9 @@ class DomainTests(unittest.TestCase):
     def test_T10_blank_and_short(self):
         p = valid_payload('中' * 20)
         p['research']['work']['items'] += [item('  \n', point=''), item('短')]
-        with self.assertRaises(RuleError):
-            validate(p, 20)
+        self.assertEqual(len(validate(p, True)[0]['research']['work']['items']), 2)
         p['research']['work']['items'].pop()
-        self.assertEqual(len(validate(p, 20)[0]['research']['work']['items']), 1)
+        self.assertEqual(len(validate(p, True)[0]['research']['work']['items']), 1)
 
     def test_T31_strict_first_deadline(self):
         self.assertEqual(first_deadline(instant(15)).date().day, 18)
@@ -95,7 +92,7 @@ class DomainTests(unittest.TestCase):
 
     def test_control_character_error(self):
         with self.assertRaisesRegex(RuleError, '第 2 字符'):
-            validate(valid_payload('中\x01' + '中'*20), 20)
+            validate(valid_payload('中\x01' + '中'*20), True)
 
     def test_none_never_silently_discards_text(self):
         p = valid_payload()
@@ -110,26 +107,15 @@ class DomainTests(unittest.TestCase):
         p['research']['work']['items'] = [item('中' * 20, point='')]
         validate(p)  # 暂存草稿允许先只写详细阐述
         with self.assertRaisesRegex(RuleError, '请填写要点'):
-            validate(p, 20)
+            validate(p, True)
 
-    def test_point_single_line_and_at_most_50(self):
+    def test_single_line_point_without_length_limit(self):
         p = valid_payload('中' * 20)
         p['research']['work']['items'] = [item('中' * 20, point='第一行\n第二行')]
         with self.assertRaisesRegex(RuleError, '只能写一行'):
-            validate(p, 20)
-        p['research']['work']['items'] = [item('中' * 20, point='要' * (POINT_MAX + 1))]
-        with self.assertRaisesRegex(RuleError, f'不能超过 {POINT_MAX} 个字'):
-            validate(p, 20)
-        p['research']['work']['items'] = [item('中' * 20, point='要' * POINT_MAX)]
-        self.assertEqual(validate(p, 20)[1]['research_work'], 1)
-
-    def test_threshold_applies_to_detail_not_point(self):
-        p = valid_payload('中' * 20)
-        p['research']['work']['items'] = [item('中' * 20, point='短')]  # 要点一个字也行
-        validate(p, 20)
-        p['research']['work']['items'] = [item('中' * 19, point='要' * 30)]  # 要点再长也不替代详细阐述
-        with self.assertRaisesRegex(RuleError, '详细阐述：当前 19 个有效字符'):
-            validate(p, 20)
+            validate(p, True)
+        p['research']['work']['items'] = [item('', point='要' * 500)]
+        self.assertEqual(validate(p, True)[1]['research_work'], 1)
 
     def test_version_1_payload_is_upgraded(self):
         old = valid_payload()
@@ -140,5 +126,5 @@ class DomainTests(unittest.TestCase):
         self.assertEqual(upgraded['research']['work']['items'], [{'point': '', 'detail': '第 1 版的一整段原文' + '中' * 20}])
         validate(old)  # 草稿可直接保存（升级后要点为空）
         with self.assertRaisesRegex(RuleError, '请填写要点'):
-            validate(old, 20)
+            validate(old, True)
         self.assertEqual(as_item('旧文本'), {'point': '', 'detail': '旧文本'})

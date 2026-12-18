@@ -162,6 +162,8 @@ def _recipients_for_report(member):
 def _recipients_for_task(task):
     if task.kind == Task.GROUP:
         leaders = set(GroupMembership.objects.filter(access.covering(access.current_start()), group=task.group, role=GroupMembership.LEADER).values_list('user_id', flat=True))
+        if not task.group.archived:
+            leaders.update(access.global_leaders().values_list('pk', flat=True))
         return set(task.assignees.values_list('pk', flat=True)) | leaders
     return {task.owner_id} | access.leader_ids_of(task.owner)
 
@@ -188,6 +190,8 @@ def create_instruction(operator, target, text, member=None, period=None, task=No
         if group is None:
             raise RuleError('缺少小组')
         recipients, subject = group_member_ids(group), f'小组：{group.name}'
+        if not group.archived:
+            recipients.update(access.global_leaders().values_list('pk', flat=True))
     else:
         raise RuleError('未知的批示对象')
     users = [u for u in User.objects.filter(pk__in=recipients).select_related('stop_period') if not u.is_staff and active(u)]

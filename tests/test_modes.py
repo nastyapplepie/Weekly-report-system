@@ -65,7 +65,7 @@ class ModeTests(TransactionTestCase):
 
     def test_admin_pages_follow_the_mode(self):
         client = self.login(self.root)
-        checks = {'/manage/members/': 'value="create"', '/manage/groups/': 'value="create"', '/manage/settings/': 'name="min_chars"', f'/manage/weeks/{self.week.pk}/': 'name="exempt"'}
+        checks = {'/manage/members/': 'value="create"', '/manage/groups/': 'value="create"', '/manage/settings/': 'name="title"', f'/manage/weeks/{self.week.pk}/': 'name="exempt"'}
         for url, marker in checks.items():
             self.assertNotContains(client.get(url), marker, html=False, msg_prefix=url)
         client.post('/mode/', {'mode': 'edit'})

@@ -18,7 +18,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.utils import timezone
 from .domain import period_dates
-from .models import Group, GroupMembership
+from .models import Group, GroupMembership, User
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,8 @@ def led_group_ids(user, now=None):
     """当前（而非被查看周期）担任组长的未归档小组；卸任或停用后立即为空。"""
     if not _active(user, now):
         return set()
+    if user.is_global_leader:
+        return set(Group.objects.filter(archived=False).values_list('pk', flat=True))
     return set(GroupMembership.objects.filter(covering(current_start(now)), user=user, role=GroupMembership.LEADER, group__archived=False).values_list('group_id', flat=True))
 
 
@@ -74,11 +76,22 @@ def memberships_at(period, user_ids=None):
     return result
 
 
+def global_leaders(now=None):
+    return User.objects.filter(is_active=True, is_staff=False, is_global_leader=True).filter(
+        Q(stop_period__isnull=True) | Q(stop_period__start__gt=current_start(now))
+    )
+
+
 def leaders_at(period, group_ids):
     """{group_id: [User, ...]}：该周期各小组组长。"""
+    group_ids = list(group_ids)
     result = {}
-    for membership in GroupMembership.objects.filter(covering(period.start), group_id__in=list(group_ids), role=GroupMembership.LEADER).select_related('user').order_by('user__sort_order', 'user_id'):
+    for membership in GroupMembership.objects.filter(covering(period.start), group_id__in=group_ids, role=GroupMembership.LEADER).select_related('user').order_by('user__sort_order', 'user_id'):
         result.setdefault(membership.group_id, []).append(membership.user)
+    leaders = list(global_leaders())
+    if leaders:
+        for group_id in Group.objects.filter(pk__in=group_ids, archived=False).values_list('pk', flat=True):
+            result[group_id] = list(dict.fromkeys(result.get(group_id, []) + leaders))
     return result
 
 
@@ -177,7 +190,12 @@ def can_set_topic(viewer, person, now=None):
 def leader_ids_of(user, now=None):
     """该用户当前所在各组的组长（不含本人），用于个人任务的查看与修改权限、批示收件人。"""
     groups = current_group_ids(user, now)
-    return set(GroupMembership.objects.filter(covering(current_start(now)), group_id__in=groups, role=GroupMembership.LEADER).exclude(user=user).values_list('user_id', flat=True))
+    leaders = set(GroupMembership.objects.filter(covering(current_start(now)), group_id__in=groups,
+                                                 role=GroupMembership.LEADER).values_list('user_id', flat=True))
+    if groups and Group.objects.filter(pk__in=groups, archived=False).exists():
+        leaders.update(global_leaders(now).values_list('pk', flat=True))
+    leaders.discard(user.pk)
+    return leaders
 
 
 def can_view_person(viewer, person):

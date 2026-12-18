@@ -113,11 +113,10 @@ def write(user, period, payload, revision, token=None, now=None):
     writable(user, period, report, now)
     if draft.revision != revision:
         raise Conflict('版本冲突（409）：请保留当前文字，重新加载后合并')
-    threshold = site().min_chars
-    payload, counts = validate(payload, threshold if token else None)
+    payload, counts = validate(payload, submitting=bool(token))
     submission = None
     if token:
-        submission = Submission.objects.create(report=report, version=report.submissions.count() + 1, payload=payload, counts=counts, threshold=threshold, submitted_at=now, token=token, digest=hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+        submission = Submission.objects.create(report=report, version=report.submissions.count() + 1, payload=payload, counts=counts, threshold=0, submitted_at=now, token=token, digest=hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
         ReturnEvent.objects.filter(report=report, resolved__isnull=True).update(resolved=submission)
         report.latest = submission
         report.first_submitted_at = report.first_submitted_at or now

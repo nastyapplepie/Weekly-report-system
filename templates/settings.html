@@ -9,7 +9,6 @@
   {% if edit_mode %}
   <form method="post">{% csrf_token %}
     <label>站点名称<input name="title" value="{{ config.title }}" required></label>
-    <label>详细阐述的最低有效字符数<input type="number" name="min_chars" value="{{ config.min_chars }}" min="1" max="10000" required></label>
     {% if email_enabled %}<label>催交主题<textarea name="subject">{{ config.subject }}</textarea></label><label>催交正文<textarea name="body" rows="7">{{ config.body }}</textarea></label>
     {% else %}<input type="hidden" name="subject" value="{{ config.subject }}"><input type="hidden" name="body" value="{{ config.body }}">{% endif %}
     <button>保存设置</button>
@@ -17,7 +16,6 @@
   {% else %}
   <dl class="facts">
     <dt>站点名称</dt><dd>{{ config.title }}</dd>
-    <dt>字数下限</dt><dd>详细阐述至少 {{ config.min_chars }} 个有效字符（已交版本不受修改影响）</dd>
   </dl>
   {% endif %}
   {% if email_enabled %}{% if edit_mode %}<form method="post" action="{% url 'mail_test' %}">{% csrf_token %}<button class="secondary">发送测试邮件给当前管理员</button></form>{% endif %}

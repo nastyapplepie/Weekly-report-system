@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: PolyForm-Strict-1.0.0
    Copyright (c) 2026 Kilimetarlop. All rights reserved except as licensed. */
-/* 周报填写：每条 = 要点（一行，不超过 50 字）+ 详细阐述（计有效字符）。
+/* 周报填写：每条 = 要点（一行）+ 详细阐述（计有效字符）。
    每个页面固定 period；不在 localStorage 留存科研正文。停笔约 2 秒自动暂存草稿；提交前先排空已排队的保存。 */
 (() => {
   'use strict';
@@ -9,7 +9,6 @@
   const error = document.querySelector('#error');
   const payload = JSON.parse(document.querySelector('#payload').textContent);
   const period = form.dataset.period;
-  const pointMax = Number(form.dataset.pointMax || 50);
   const count = window.effectiveChars;
   const fields = [...form.querySelectorAll('fieldset')];
   let revision = Number(form.dataset.revision);
@@ -32,10 +31,8 @@
     const point = document.createElement('input');
     point.type = 'text';
     point.className = 'point-input';
-    point.maxLength = pointMax;
     // 每一项有自己的灰色示例（来自 domain.GUIDES），开始输入就消失
     point.placeholder = '要点（一句话）' + (field.dataset.pointPlaceholder ? '，' + field.dataset.pointPlaceholder : '');
-    point.title = '要点不超过 ' + pointMax + ' 字';
     point.value = item.point;
     point.setAttribute('aria-label', legend + '要点');
     const remove = document.createElement('button');

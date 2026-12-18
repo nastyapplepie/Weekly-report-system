@@ -38,6 +38,8 @@ def site_settings(request):
         data['is_teacher'] = not data['is_super'] and user.is_teacher
         if data['is_super']:
             data['role_label'] = '最高权限'
+        elif user.is_global_leader:
+            data['role_label'] = 'Leader'
         else:  # 侧栏左下角：身份标签（老师 / 2023级硕士）加“组长”，都没有时为“成员”
             data['role_label'] = ' · '.join(([user.tag] if user.tag else []) + (['组长'] if data['is_leader'] else [])) or '成员'
         # 查看 / 编辑两种模式：默认查看；最高权限和组长点“进入编辑”后才显示修改类操作（记在会话里）

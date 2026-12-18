@@ -204,12 +204,12 @@ class BusinessTests(TransactionTestCase):
         legacy.refresh_from_db()
         self.assertEqual(legacy.deadline, instant(9, 18))
 
-    def test_T36_threshold_change(self):
-        self.submit(text='中'*20)
-        config=site();config.min_chars=21;config.save()
-        self.assertEqual(Submission.objects.get().threshold,20)
-        with self.assertRaisesRegex(RuleError,'21'):
-            self.submit(revision=1,text='中'*20)
+    def test_T36_old_threshold_is_ignored(self):
+        config = site()
+        config.min_chars = 200
+        config.save()
+        self.submit(text='短')
+        self.assertEqual(Submission.objects.get().threshold, 0)
 
     def test_T37_template_whitelist(self):
         rendered=render_mail('{{姓名}} {{报告周期}} {{截止时间}} {{填写入口}} {{站点名}}',self.user,self.period)

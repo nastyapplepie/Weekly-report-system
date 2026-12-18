@@ -87,6 +87,8 @@ def add_membership(operator, group, user, role, start, end=None):
     if group.archived:
         raise RuleError('小组已归档，不能加入成员')
     user = _lock(user.pk)
+    if not user.is_active:
+        raise RuleError('该账号已删除')
     if user.is_staff:
         raise RuleError('最高权限账号只做管理、不交周报，不加入小组')
     start = week_start(start)
@@ -145,3 +147,32 @@ def delete_membership(operator, membership):
     _lock(membership.user_id)
     audit(operator, None, 'membership_delete', membership, group=membership.group_id, member=membership.user_id, role=membership.role, start=str(membership.start), end=str(membership.end) if membership.end else None)
     GroupMembership.objects.filter(pk=membership.pk).delete()
+
+
+@transaction.atomic
+def set_group_role(operator, group, user, role, membership_id=None):
+    """立即调整本组角色，保留此前各周的分组记录。"""
+    access.require_super(operator)
+    user = _lock(user.pk)
+    if group.archived or user.is_staff or not user.is_active:
+        raise RuleError('无法调整该成员或小组')
+    if role is not None and role not in dict(GroupMembership.ROLES):
+        raise RuleError('请选择组员或组长')
+    current = access.current_start()
+    records = GroupMembership.objects.filter(user=user, group=group)
+    record = records.filter(access.covering(current)).first()
+    if membership_id is not None and (not record or record.pk != membership_id):
+        raise RuleError('分组关系已更新，请刷新后重试')
+    for scheduled in records.filter(start__gt=current):
+        delete_membership(operator, scheduled)
+    if not record:
+        return add_membership(operator, group, user, role, current)
+    if role is None:
+        if record.start == current:
+            return delete_membership(operator, record)
+        return end_membership(operator, record, current)
+    if record.end:
+        end_membership(operator, record, None)
+    if record.role != role:
+        return change_role(operator, record, current)
+    return record

@@ -15,12 +15,12 @@ from reports.models import Audit, Draft, Group, GroupMembership, PdfReport, PdfS
 class PdfMigrationTests(TransactionTestCase):
     def test_upgrade_with_existing_weekly_records(self):
         before = [('reports', '0010_user_topic')]
-        after = [('reports', '0013_merge_december_week')]
+        after = [('reports', '0014_global_leader')]
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(after))
-        MigrationExecutor(connection).migrate(before)
         period = services.period_for()
         user = User.objects.create(account='historical', name='已有成员', topic='已有课题',
                                    created_at=period.deadline - timedelta(days=365))
+        MigrationExecutor(connection).migrate(before)
         group = Group.objects.create(name='已有小组')
         GroupMembership.objects.create(user=user, group=group, start=period.start)
         report = Report.objects.create(user=user, period=period)
@@ -38,13 +38,13 @@ class PdfMigrationTests(TransactionTestCase):
 
     def test_previous_pdf_versions_are_queued_for_file_cleanup(self):
         before = [('reports', '0011_pdf_reports')]
-        after = [('reports', '0013_merge_december_week')]
+        after = [('reports', '0014_global_leader')]
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(after))
+        user = User.objects.create(account='pdf-history', name='已有 PDF 成员')
         executor = MigrationExecutor(connection)
         executor.migrate(before)
         previous_schema = executor.loader.project_state(before).apps
         period = services.period_for()
-        user = User.objects.create(account='pdf-history', name='已有 PDF 成员')
         report = previous_schema.get_model('reports', 'PdfReport').objects.create(user_id=user.pk, period_id=period.pk)
         first = period.deadline - timedelta(days=1)
         for version in (1, 2):
@@ -60,10 +60,11 @@ class PdfMigrationTests(TransactionTestCase):
 
     def test_december_week_merges_into_an_existing_calendar_week(self):
         before = [('reports', '0012_keep_latest_pdf')]
-        after = [('reports', '0013_merge_december_week')]
+        after = [('reports', '0014_global_leader')]
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(after))
-        MigrationExecutor(connection).migrate(before)
         user = User.objects.create(account='merge-member', name='合并测试成员')
+
+        MigrationExecutor(connection).migrate(before)
 
         def create_reports(start, end, file):
             submitted_at = datetime(2026, 12, end, 12, tzinfo=SHANGHAI)

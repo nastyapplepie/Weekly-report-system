@@ -36,6 +36,7 @@ class User(AbstractUser):
     name = models.CharField('姓名', max_length=150)
     identity = models.CharField('身份', max_length=10, choices=IDENTITIES, default=STUDENT)
     grade = models.PositiveSmallIntegerField('年级（入学年份）', null=True, blank=True)
+    is_global_leader = models.BooleanField('Leader', default=False)
     topic = models.CharField('课题名称', max_length=200, blank=True)  # 个人课题，显示在成员阅览和小组页组员列表
     # 最近一次在老师和学生之间切换的时间。老师改回学生时，从这一刻起按新账号的规则起算应交周。
     identity_changed_at = models.DateTimeField('身份变更时间', null=True, blank=True)

@@ -11,7 +11,7 @@
 {% if report %}
 <section class="card import-result" id="result">
   <h2>{% if not report.ok %}检查未通过：没有写入任何数据{% elif report.dry_run %}检查通过：可以导入{% else %}导入完成{% endif %}</h2>
-  <p>{% if report.dry_run or not report.ok %}将新建 {{ report.created|length }} 人 · 将更新 {{ report.updated|length }} 人{% else %}已新建 {{ report.created|length }} 人 · 已更新 {{ report.updated|length }} 人{% endif %} · 没有变化 {{ report.skipped|length }} 人 · 有问题 {{ report.errors|length }} 行{% if report.new_groups %} · {% if report.dry_run or not report.ok %}将新建{% else %}已新建{% endif %}小组：{% for g in report.new_groups %}{{ g }}{% if not forloop.last %}、{% endif %}{% endfor %}{% endif %} · 分组从 {{ report.start }} 所在周起生效</p>
+  <p>{% if report.dry_run or not report.ok %}将新建 {{ report.created|length }} 人 · 将更新 {{ report.updated|length }} 人{% else %}已新建 {{ report.created|length }} 人 · 已更新 {{ report.updated|length }} 人{% endif %} · 没有变化 {{ report.skipped|length }} 人 · 有问题 {{ report.errors|length }} 行{% if report.new_groups %} · {% if report.dry_run or not report.ok %}将新建{% else %}已新建{% endif %}小组：{% for g in report.new_groups %}{{ g }}{% if not forloop.last %}、{% endif %}{% endfor %}{% endif %}</p>
 
   {% if credentials %}
   <div class="credentials">

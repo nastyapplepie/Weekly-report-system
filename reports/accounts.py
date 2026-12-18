@@ -542,7 +542,7 @@ def roster_workbook():
         leads.setdefault(membership.user_id, []).append(membership.group.name)
     workbook = Workbook()
     sheet = _sheet(workbook, '成员', COLUMNS, (12, 14, 30, 18, 18, 16, 16, 24))
-    for user in User.objects.filter(is_staff=False).order_by('sort_order', 'pk'):
+    for user in User.objects.filter(is_staff=False, is_active=True).order_by('sort_order', 'pk'):
         sheet.append([user.name, user.tag, user.topic, '、'.join(g.name for g in groups.get(user.pk, [])), '、'.join(leads.get(user.pk, [])),
                       user.account, '', user.display_email or user.email])
     for row in sheet.iter_rows(min_row=2):
@@ -566,3 +566,41 @@ def credentials_workbook(created):
         for cell in row:
             cell.number_format = '@'
     return _save(workbook)
+
+
+@transaction.atomic
+def set_management_role(operator, user, role):
+    access.require_super(operator)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    if user.is_staff or not user.is_active or role not in ('member', 'leader'):
+        raise RuleError('无法设置该管理角色')
+    user.is_global_leader = role == 'leader'
+    user.save(update_fields=['is_global_leader'])
+    audit(operator, None, 'management_role', user, role=role)
+
+
+@transaction.atomic
+def delete_member(operator, user):
+    access.require_super(operator)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    if user.is_staff or user.is_superuser:
+        raise RuleError('不能删除管理员')
+    if not user.is_active:
+        return
+    period = period_for()
+    audit(operator, period, 'member_delete', user, account=user.account)
+    user.is_active = False
+    user.is_global_leader = False
+    user.set_unusable_password()
+    user.account = f'deleted-{user.pk}-{secrets.token_hex(8)}'
+    user.email = user.display_email = ''
+    if not user.stop_period_id or user.stop_period.start > period.start:
+        user.stop_period = period
+    user.save()
+    memberships = GroupMembership.objects.filter(user=user)
+    memberships.filter(start__gte=period.start).delete()
+    memberships.filter(access.covering(period.start)).update(end=period.start)
+    obligations = Obligation.objects.filter(user=user, period__start__gte=period.start)
+    submitted = Report.objects.filter(user=user, latest__isnull=False).values('period_id')
+    obligations.exclude(period_id__in=submitted).delete()
+    obligations.update(exempt=True, reason='成员已删除')
