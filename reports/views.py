@@ -60,7 +60,8 @@ def home(request):
         if access.is_super(request.user):
             context['feedback'] = planning.new_feedback(request.user)  # 给批示人的新反馈
         else:
-            context.update(my_report_card(request.user))
+            if not request.user.is_teacher:
+                context.update(my_report_card(request.user))
             context.update(_my_instruction_lists(request.user))
         return render(request, 'dashboard.html', context)
     return my_home(request)
@@ -84,13 +85,15 @@ def my_home(request):
     leaders = access.leaders_at(period, [g.pk for g in mine])
     led = access.led_group_ids(user)
     tasks = planning.tasks_of_person(user)
-    context = my_report_card(user)
+    context = {}
+    if not user.is_teacher:
+        context.update(my_report_card(user))
+        context['history'] = [{'period': p, 'report': r} for p, r in _history(user)]
     context.update({
         'period': period, 'my_groups': [{'group': g, 'leaders': leaders.get(g.pk, [])} for g in mine],
         **_my_instruction_lists(user), 'chart': gantt.build(tasks, today), 'current_tasks': planning.current_tasks(tasks, today),
         # 个人页只放个人的事：自己带的小组在侧栏“小组管理”里看，这里只列自己作为组员所在的小组
         'group_charts': [{'group': g, 'chart': gantt.build(planning.tasks_of_group(g), today)} for g in mine if g.pk not in led],
-        'history': [{'period': p, 'report': r} for p, r in _history(user)],
     })
     return render(request, 'my_home.html', context)
 

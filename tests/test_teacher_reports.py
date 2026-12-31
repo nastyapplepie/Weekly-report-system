@@ -108,7 +108,7 @@ class TeacherReportTests(TransactionTestCase):
         report = Report.objects.get(user=self.teacher, period=self.week)
         self.assertTrue(report.returned)
         self.client.force_login(self.teacher)
-        self.assertContains(self.client.get('/my/'), '虚构退回：请补充')
+        self.assertContains(self.client.get(f'/my/weeks/{self.week.pk}/'), '虚构退回：请补充')
         self.assertEqual(self.submit_by_page(self.teacher).status_code, 200)
         report.refresh_from_db()
         self.assertFalse(report.returned)
@@ -146,7 +146,7 @@ class TeacherReportTests(TransactionTestCase):
     def test_draft_only_week_has_no_broken_view_link(self):
         write(self.teacher, self.week, valid_payload(TEXT), 0)
         page = self.get_home_for_teacher()
-        self.assertContains(page, '草稿')
+        self.assertNotContains(page, '我的历史周报')
         self.assertNotContains(page, f'?week={self.week.pk}#report')
 
     def get_home_for_teacher(self):

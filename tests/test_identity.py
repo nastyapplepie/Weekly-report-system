@@ -64,13 +64,17 @@ class IdentityTests(TransactionTestCase):
         self.assertEqual(dashboard.summarize(data)['required'], 1)
         self.assertFalse(eligible(self.teacher, self.next_week))
 
-    def test_teacher_leader_sees_group_and_report_is_optional(self):
+    @override_settings(PDF_REPORTS_ENABLED=True)
+    def test_teacher_home_hides_personal_reports(self):
         self.client.force_login(self.teacher)
         home = self.client.get('/')
         self.assertTemplateUsed(home, 'dashboard.html')  # 组长：本组看板
         self.assertNotContains(home, '我的本周周报')
-        self.assertContains(home, 'href="/my/"')  # 侧栏“我的周报”：老师也可以写，选填
-        self.assertContains(home, '选填')
+        self.assertNotContains(home, '我的周报')
+        self.assertNotContains(home, '/my/pdf-reports/')
+        self.assertNotContains(home, '去填写')
+        self.assertContains(home, '周报管理')
+        self.assertContains(home, '我的任务')
         self.assertContains(home, '老师 · 组长')
         self.assertContains(home, '组长 虚构王老师')
         self.assertEqual(self.client.get(f'/my/weeks/{self.week.pk}/').status_code, 200)
@@ -78,15 +82,29 @@ class IdentityTests(TransactionTestCase):
         self.assertContains(group, TEACHER_TAG, html=False)  # 标签只写“老师”
         self.assertNotContains(group, '不写周报')
         self.assertContains(group, '本周已交 0/1')  # 只算学生
-        # 不当组长的老师：成员首页有选填的“本周周报”，页头标签只写“老师”
         other = User.objects.create_user('other@example.invalid', PASSWORD, name='虚构李', identity=User.TEACHER)
         self.client.force_login(other)
         page = self.client.get('/')
         self.assertTemplateUsed(page, 'my_home.html')
-        self.assertContains(page, '<h2>本周周报</h2>', html=False)
-        self.assertContains(page, '选填，不计入提交率')
+        self.assertNotContains(page, '本周周报')
+        self.assertNotContains(page, '我的历史周报')
+        self.assertNotContains(page, '/my/pdf-reports/')
+        self.assertContains(page, '我的任务')
         self.assertNotContains(page, '逾期未交')
         self.assertContains(page, TEACHER_TAG, html=False)
+
+        other.is_global_leader = True
+        other.save(update_fields=['is_global_leader'])
+        dashboard = self.client.get('/')
+        self.assertContains(dashboard, '周报管理')
+        self.assertNotContains(dashboard, '我的周报')
+        self.assertNotContains(dashboard, '/my/pdf-reports/')
+
+        other.identity = User.STUDENT
+        other.save(update_fields=['identity'])
+        dashboard = self.client.get('/')
+        self.assertContains(dashboard, '我的周报')
+        self.assertContains(dashboard, '/my/pdf-reports/')
 
     def test_person_page_and_reading_order_skip_teacher(self):
         self.client.force_login(self.root)

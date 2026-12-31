@@ -1,17 +1,19 @@
 {% extends 'base.html' %}{% block content %}
 <div class="page-head">
   <div>
-    <p class="eyebrow">{% if is_leader %}我的 · 个人的周报、批示和任务（小组的事在侧栏“小组管理”）{% else %}我的工作台{% endif %}</p>
+    <p class="eyebrow">{% if is_leader and not is_teacher %}我的 · 个人的周报、批示和任务（小组的事在侧栏“小组管理”）{% else %}我的工作台{% endif %}</p>
     <h1>{{ period }}</h1>
     <p class="muted">{% if my_groups %}所在小组：{% for item in my_groups %}{{ item.group.name }}{% if item.leaders %}（组长：{% for leader in item.leaders %}{{ leader.name_with_title }}{% if not forloop.last %}、{% endif %}{% endfor %}）{% endif %}{% if not forloop.last %}；{% endif %}{% endfor %}{% else %}所在小组：未分组{% endif %}{% if user.topic %} · 课题：{{ user.topic }}{% endif %}{% if user.tag %} <span class="badge tag">{{ user.tag }}</span>{% endif %}</p>
   </div>
 </div>
 
-<div class="grid two">
+<div class="grid{% if not is_teacher %} two{% endif %}">
+  {% if not is_teacher %}
   <section class="card">
     <div class="card-head"><h2>本周周报</h2>{% if my_voluntary %}<span class="muted small">选填，不计入提交率</span>{% endif %}</div>
     {% include '_my_week.html' %}
   </section>
+  {% endif %}
   <section class="card">
     <div class="card-head"><h2>待反馈的批示</h2>{% if unread %}<span class="badge bad">{{ unread|length }}</span>{% endif %}</div>
     {% for i in unread %}{% include '_instruction.html' with feedback_form=True %}{% empty %}<p class="empty">没有待反馈的批示。</p>{% endfor %}
@@ -32,6 +34,7 @@
 </section>
 {% endfor %}
 
+{% if not is_teacher %}
 <section class="card">
   <div class="card-head"><h2>我的历史周报</h2></div>
   <div class="history">
@@ -39,9 +42,10 @@
     <div class="history-row">
       <span class="history-period">{{ h.period }}</span>
       {% if h.report and h.report.latest %}<span class="badge {% if h.report.returned %}warn{% else %}ok{% endif %}">{% if h.report.returned %}待修改{% else %}已交 v{{ h.report.latest.version }}{% endif %}</span>{% elif is_teacher %}<span class="badge pending">草稿</span>{% else %}<span class="badge pending">未交</span>{% endif %}
-      <span class="history-actions">{% if h.report.latest or not is_teacher %}<a href="{% url 'person' user.pk %}?week={{ h.period.pk }}#report">查看</a>{% endif %}<a href="{% url 'editor' h.period.pk %}">填写 / 修改</a></span>
+      <span class="history-actions"><a href="{% url 'person' user.pk %}?week={{ h.period.pk }}#report">查看</a><a href="{% url 'editor' h.period.pk %}">填写 / 修改</a></span>
     </div>
     {% empty %}<p class="empty">暂无历史记录。</p>{% endfor %}
   </div>
 </section>
+{% endif %}
 {% endblock %}
